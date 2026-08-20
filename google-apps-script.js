@@ -1109,6 +1109,28 @@ function calcEmpBonus(empDeductions, emp) {
 // 2026-07-01 → sheetData trả '2026-07-01' → so === '2026-07' bị trượt. Cắt 7 ký tự đầu.
 function monthEq(v, month) { return String(v).slice(0, 7) === String(month); }
 
+// ⚙️ CHẠY TỪ EDITOR: bỏ phạt cho 1 nhân viên vào những NGÀY cụ thể.
+// Dùng khi NV nghỉ có phép nhưng quên viết đơn → bị phạt oan. Sửa 2 biến rồi Run.
+function waiveDeductionsForDays() {
+  const empId = 'ANCHA-HANG';                    // ← mã nhân viên
+  const dates = ['2026-08-14', '2026-08-15'];    // ← các ngày cần bỏ phạt
+  const tz = Session.getScriptTimeZone();
+  const normD = v => (v instanceof Date) ? Utilities.formatDate(v, tz, 'yyyy-MM-dd') : String(v).slice(0, 10);
+  const sheet = getSheet(SHEETS.DEDUCTIONS);
+  const vals = sheet.getDataRange().getValues();
+  const headers = vals[0];
+  const empIdx = headers.indexOf('empId');
+  const dateIdx = headers.indexOf('date');
+  let deleted = 0;
+  for (let i = vals.length - 1; i >= 1; i--) {
+    if (String(vals[i][empIdx]) === String(empId) && dates.indexOf(normD(vals[i][dateIdx])) >= 0) {
+      sheet.deleteRow(i + 1); deleted++;
+    }
+  }
+  Logger.log('✅ Đã bỏ ' + deleted + ' khoản phạt của ' + empId + ' trong ngày: ' + dates.join(', '));
+  return deleted;
+}
+
 // ⚙️ CHẠY 1 LẦN TỪ EDITOR: miễn toàn bộ khoản trừ TỰ ĐỘNG của 1 tháng.
 // Lý do: tháng 7/2026 hệ thống còn lỗi (checklist thiếu cột shift, tháng-dạng-ngày)
 // → phạt oan hàng loạt. Xoá sạch cho công bằng, từ tháng 8 chạy đúng.
