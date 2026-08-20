@@ -1146,8 +1146,14 @@ function renderSalaryTab() {
           <span>🌙 Lương ngoài giờ (${r.otHours}h × ${formatVND(DB_CONFIG.OVERTIME_RATE)})</span>
           <b>${formatVND(r.otPay)}</b>
         </div>
-        ${salaryLine('Thưởng chuyên cần', r.attendance)}
-        ${salaryLine('Thưởng nhiệm vụ', r.tasks)}
+        <div style="display:flex;justify-content:space-between;padding:3px 0;color:${r.attendance >= DB_CONFIG.BONUS_ATTENDANCE ? 'var(--text)' : 'var(--danger)'}">
+          <span>Thưởng chuyên cần${r.attendance < DB_CONFIG.BONUS_ATTENDANCE ? ` <span style="font-size:0.72rem;opacity:0.85">(gốc ${formatVND(DB_CONFIG.BONUS_ATTENDANCE)}, trừ ${formatVND(DB_CONFIG.BONUS_ATTENDANCE - r.attendance)})</span>` : ''}</span>
+          <b>${formatVND(r.attendance)}</b>
+        </div>
+        <div style="display:flex;justify-content:space-between;padding:3px 0;color:${r.tasks >= DB_CONFIG.BONUS_TASKS ? 'var(--text)' : 'var(--danger)'}">
+          <span>Thưởng nhiệm vụ${r.tasks < DB_CONFIG.BONUS_TASKS ? ` <span style="font-size:0.72rem;opacity:0.85">(gốc ${formatVND(DB_CONFIG.BONUS_TASKS)}, trừ ${formatVND(DB_CONFIG.BONUS_TASKS - r.tasks)})</span>` : ''}</span>
+          <b>${formatVND(r.tasks)}</b>
+        </div>
         <div style="display:flex;justify-content:space-between;padding:3px 0;color:${r.sales > 0 ? 'var(--text)' : 'var(--muted)'}">
           <span>💰 Thưởng doanh số</span>
           <b>${r.sales > 0 ? formatVND(r.sales) : 'Chưa nhập'}</b>
