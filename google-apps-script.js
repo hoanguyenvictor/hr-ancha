@@ -1109,11 +1109,17 @@ function calcEmpBonus(empDeductions, emp) {
 // 2026-07-01 → sheetData trả '2026-07-01' → so === '2026-07' bị trượt. Cắt 7 ký tự đầu.
 function monthEq(v, month) { return String(v).slice(0, 7) === String(month); }
 
-// ⚙️ CHẠY TỪ EDITOR: bỏ phạt cho 1 nhân viên vào những NGÀY cụ thể.
-// Dùng khi NV nghỉ có phép nhưng quên viết đơn → bị phạt oan. Sửa 2 biến rồi Run.
+// ⚙️ CHẠY TỪ EDITOR: bỏ phạt cho 1 nhân viên. Sửa các biến ở đầu hàm rồi Run.
+//   - dates: các NGÀY cần bỏ (để [] nếu muốn lọc theo lý do trong cả tháng)
+//   - month: dùng khi dates=[] (bỏ theo lý do toàn tháng)
+//   - reasonContains: chỉ bỏ khoản có lý do CHỨA chuỗi này (để '' = bỏ mọi lý do)
+// VD nghỉ phép quên đơn: dates=['2026-08-14','2026-08-15'], reasonContains=''
+// VD phạt oan do khoá giờ: dates=[], month='2026-08', reasonContains='Không check-out ca chiều'
 function waiveDeductionsForDays() {
-  const empId = 'ANCHA-HANG';                    // ← mã nhân viên
-  const dates = ['2026-08-14', '2026-08-15'];    // ← các ngày cần bỏ phạt
+  const empId = 'ANCHA-HANG';
+  const dates = [];
+  const month = '2026-08';
+  const reasonContains = 'Không check-out ca chiều';
   const tz = Session.getScriptTimeZone();
   const normD = v => (v instanceof Date) ? Utilities.formatDate(v, tz, 'yyyy-MM-dd') : String(v).slice(0, 10);
   const sheet = getSheet(SHEETS.DEDUCTIONS);
@@ -1121,13 +1127,18 @@ function waiveDeductionsForDays() {
   const headers = vals[0];
   const empIdx = headers.indexOf('empId');
   const dateIdx = headers.indexOf('date');
+  const reasonIdx = headers.indexOf('reason');
   let deleted = 0;
   for (let i = vals.length - 1; i >= 1; i--) {
-    if (String(vals[i][empIdx]) === String(empId) && dates.indexOf(normD(vals[i][dateIdx])) >= 0) {
-      sheet.deleteRow(i + 1); deleted++;
-    }
+    if (String(vals[i][empIdx]) !== String(empId)) continue;
+    const dv = normD(vals[i][dateIdx]);
+    const okDate = dates.length ? (dates.indexOf(dv) >= 0) : (dv.slice(0, 7) === month);
+    const okReason = !reasonContains || String(vals[i][reasonIdx]).indexOf(reasonContains) >= 0;
+    if (okDate && okReason) { sheet.deleteRow(i + 1); deleted++; }
   }
-  Logger.log('✅ Đã bỏ ' + deleted + ' khoản phạt của ' + empId + ' trong ngày: ' + dates.join(', '));
+  Logger.log('✅ Đã bỏ ' + deleted + ' khoản phạt của ' + empId +
+    (dates.length ? ' ngày ' + dates.join(', ') : ' tháng ' + month) +
+    (reasonContains ? ' | lý do chứa: "' + reasonContains + '"' : ''));
   return deleted;
 }
 

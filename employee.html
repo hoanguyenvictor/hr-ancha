@@ -818,9 +818,9 @@ function renderHome() {
     aBtn.textContent = '✅ Hoàn thành'; aBtn.disabled = true;
   } else if (d.afternoonCheckin) {
     const _nowA = new Date().getHours()*60 + new Date().getMinutes();
-    if (_nowA >= 17*60+45) {
+    if (_nowA >= 19*60) {
       aSt.textContent  = `✅ Vào: ${d.afternoonCheckin}`;
-      aBtn.textContent = '🔒 Đã qua 17:45'; aBtn.disabled = true; aBtn.style.background = '#9ca3af'; aBtn.style.color = 'white';
+      aBtn.textContent = '🔒 Đã qua 19:00'; aBtn.disabled = true; aBtn.style.background = '#9ca3af'; aBtn.style.color = 'white';
     } else {
       aSt.textContent  = `✅ Vào: ${d.afternoonCheckin}`;
       aBtn.textContent = '🏁 Check-out'; aBtn.style.color = 'var(--warning)';
@@ -952,7 +952,7 @@ async function doShiftAction(shift) {
     if (shift === 'evening'   && nowTotal < 19*60)                           { showToast('⏰ Ca tối chỉ check-in từ 19:00 trở đi', 'warning'); return; }
   } else {
     if (shift === 'morning'   && nowTotal >= 12*60+15) { showToast('🔒 Đã qua 12:15 — không thể checkout ca sáng', 'warning'); return; }
-    if (shift === 'afternoon' && nowTotal >= 17*60+45) { showToast('🔒 Đã qua 17:45 — không thể checkout ca chiều', 'warning'); return; }
+    if (shift === 'afternoon' && nowTotal >= 19*60) { showToast('🔒 Đã qua 19:00 — không thể checkout ca chiều', 'warning'); return; }
   }
 
   btn.disabled = true;
