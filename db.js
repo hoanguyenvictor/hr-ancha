@@ -17,10 +17,29 @@ const DB_CONFIG = {
   SCHEDULE_OPEN_HOUR: 15,      // Mở đăng ký lịch từ 15h Chủ Nhật
   SCHEDULE_CLOSE_HOUR: 23,     // Đóng đăng ký lịch lúc 23h30
   SCHEDULE_CLOSE_MIN: 30,
-  OVERTIME_RATE: 26000,        // VND/giờ tăng ca
+  OVERTIME_RATE: 26000,        // VND/giờ (tăng ca FT & giờ công PT)
   PENALTY_AMOUNT: 50000,       // VND/lần vi phạm (muộn, về sớm, đăng ký lịch trễ...)
-  BONUS_ATTENDANCE: 300000,    // Thưởng chuyên cần
-  BONUS_TASKS: 500000,         // Thưởng hoàn thành nhiệm vụ
+  BONUS_ATTENDANCE: 300000,    // (cũ) — nay dùng CC theo loại bên dưới
+  BONUS_TASKS: 500000,         // (cũ — đã BỎ thưởng nhiệm vụ trong cơ chế mới)
+
+  // ── CƠ CHẾ LƯƠNG 2 LOẠI (áp dụng 01/01/2027) ──────────────────
+  FT_BASE_DEFAULT: 6500000,    // Lương cứng Full-time mặc định
+  CC_FULLTIME: 500000,         // Chuyên cần Full-time
+  CC_PARTTIME: 300000,         // Chuyên cần Part-time
+  SHIFT_HOURS: { morning: 4, afternoon: 4.5, evening: 3 }, // giờ ca chuẩn
+  FT_PAID_LEAVE_DAYS: 4,       // FT nghỉ có lương 4 ngày/tháng (chưa kể lễ)
+  CC_FT_LEAVE_PERMITTED: 50000,    // FT nghỉ CÓ phép vượt 4 ngày → trừ/ngày
+  CC_FT_ABSENT_UNPERMITTED: 200000,// FT vắng KHÔNG phép → trừ/ngày
+  CC_PT_ABSENT_PERMITTED: 30000,   // PT vắng CÓ phép → trừ/ca
+  CC_PT_ABSENT_UNPERMITTED: 100000,// PT vắng KHÔNG phép → trừ/ca
+  PT_FULL_HOURS: 180,          // PT đủ 180h/tháng mới hưởng 100% thưởng doanh số
+  // Thưởng doanh số = quỹ chia theo tổng doanh thu công ty
+  SALES_POOL_BASE: 1500000,    // Quỹ động viên mặc định mọi tháng
+  SALES_THRESHOLD: 700000000,  // Ngưỡng 700tr
+  SALES_RATE_OVER: 0.008,      // 0,8% phần vượt 700tr
+  SALES_SPLIT_FT: 0.70,        // FT hưởng 70% quỹ
+  SALES_SPLIT_PT: 0.30,        // PT hưởng 30% quỹ
+
   PING_INTERVAL_MIN: 20,       // Random ping mỗi 20-40 phút
   PING_INTERVAL_MAX: 40,
   SUPPLY_ALERT: {              // Ngưỡng cảnh báo dụng cụ

@@ -187,8 +187,15 @@
       <div style="font-size:0.78rem;opacity:0.75;margin-top:4px">Tổng chi lương + thưởng</div>
     </div>
     <div class="card">
-      <div class="card-title"><span class="icon">🏆</span>Nhập Thưởng Doanh Số Tháng Này</div>
-      <p style="font-size:0.82rem;color:var(--muted);margin-bottom:12px">Điền thưởng doanh số cho từng nhân viên trước ngày 30/31.</p>
+      <div class="card-title"><span class="icon">🏆</span>Thưởng Doanh Số Tháng Này</div>
+      <p style="font-size:0.82rem;color:var(--muted);margin-bottom:10px">Nhập tổng doanh thu tháng → web tự tính quỹ (1,5tr + 0,8% phần vượt 700tr) và chia FT 70% / PT 30%. Sau đó chị có thể sửa tay từng người rồi Lưu.</p>
+      <div class="form-group" style="margin-bottom:8px">
+        <label style="font-size:0.8rem;font-weight:600">Tổng doanh thu tháng (đ)</label>
+        <input type="text" inputmode="numeric" id="totalRevenueInput" placeholder="VD: 850.000.000"
+          style="width:100%;padding:10px;border:1.5px solid var(--border);border-radius:10px;font-size:0.95rem;text-align:right">
+      </div>
+      <button class="btn" onclick="autoComputeSalesPool()" style="background:#f59e0b;color:white;width:100%;margin-bottom:6px">🧮 Tự tính & chia quỹ</button>
+      <div id="salesPoolInfo" style="font-size:0.82rem;color:var(--muted);margin-bottom:10px"></div>
       <div id="salesBonusInputs"></div>
       <button class="btn btn-primary" onclick="saveSalesBonus()" style="margin-top:8px">💾 Lưu Thưởng Doanh Số</button>
     </div>
@@ -516,8 +523,15 @@
       <input type="tel" id="newEmpPhone" placeholder="0909...">
     </div>
     <div class="form-group">
-      <label>Lương Cứng (đ/tháng)</label>
-      <input type="number" id="newEmpSalary" placeholder="VD: 5000000">
+      <label>Loại Nhân Viên</label>
+      <select id="newEmpType" onchange="onEmpTypeChange()" style="width:100%;padding:10px;border:1.5px solid var(--border);border-radius:10px;font-size:0.9rem">
+        <option value="fulltime">🟦 Full-time (lương cứng + chuyên cần 500k)</option>
+        <option value="parttime">🟩 Part-time (26.000đ/giờ + chuyên cần 300k)</option>
+      </select>
+    </div>
+    <div class="form-group" id="ftSalaryGroup">
+      <label>Lương Cứng (đ/tháng) — chỉ Full-time</label>
+      <input type="number" id="newEmpSalary" placeholder="VD: 6500000" value="6500000">
     </div>
     <div class="form-group">
       <label>Màu Đại Diện</label>
@@ -893,6 +907,7 @@ async function showEmpDetail(empId) {
     a1:'Dọn dẹp cuối ngày', a2:'Xếp hàng hoá', a3:'Thu dọn dụng cụ', a4:'Tắt thiết bị điện', a5:'Khoá cửa'
   };
   const initials = emp.name.split(' ').slice(-2).map(w=>w[0]).join('').toUpperCase();
+  const isPT = (emp.empType === 'parttime');
 
   const ciRow = (label, time, late, lateMin, checkout) => {
     if (!time) return `<div style="display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px solid var(--border);font-size:0.85rem">
@@ -918,6 +933,19 @@ async function showEmpDetail(empId) {
         style="background:none;border:1px solid #fca5a5;border-radius:8px;color:#ef4444;font-size:0.7rem;padding:4px 8px;cursor:pointer;white-space:nowrap;line-height:1.4">
         🗑️ Xoá
       </button>
+    </div>
+
+    <div style="background:var(--bg);border-radius:10px;padding:10px;margin-bottom:14px">
+      <div style="font-size:0.8rem;font-weight:700;margin-bottom:6px">⚙️ Loại nhân viên & lương</div>
+      <select id="editEmpType_${empId}" onchange="onEditTypeChange('${empId}')" style="width:100%;padding:8px;border:1.5px solid var(--border);border-radius:8px;font-size:0.85rem;margin-bottom:6px">
+        <option value="fulltime" ${!isPT?'selected':''}>🟦 Full-time (lương cứng + CC 500k)</option>
+        <option value="parttime" ${isPT?'selected':''}>🟩 Part-time (26.000đ/giờ + CC 300k)</option>
+      </select>
+      <div id="editSalaryRow_${empId}" style="display:${isPT?'none':'flex'};gap:6px;align-items:center;margin-bottom:6px">
+        <span style="font-size:0.8rem;color:var(--muted);white-space:nowrap">Lương cứng</span>
+        <input type="number" id="editEmpSalary_${empId}" value="${emp.salary||6500000}" style="flex:1;padding:6px;border:1.5px solid var(--border);border-radius:8px;text-align:right;font-size:0.85rem">
+      </div>
+      <button class="btn btn-primary" onclick="saveEmpType('${empId}')" style="padding:7px;font-size:0.82rem;width:100%">💾 Lưu loại & lương</button>
     </div>
 
     <div style="font-size:0.82rem;font-weight:700;color:var(--muted);margin-bottom:8px;text-transform:uppercase">Check-in hôm nay</div>
@@ -986,11 +1014,16 @@ function renderEmployeeList() {
   const list = document.getElementById('empDetailList');
   list.innerHTML = employees.map(emp => {
     const initials = emp.name.split(' ').slice(-2).map(w=>w[0]).join('').toUpperCase();
+    const isPT = (emp.empType === 'parttime');
+    const typeBadge = isPT
+      ? `<span style="background:#dcfce7;color:#15803d;font-size:0.68rem;font-weight:700;padding:1px 7px;border-radius:20px">PART-TIME</span>`
+      : `<span style="background:#dbeafe;color:#1d4ed8;font-size:0.68rem;font-weight:700;padding:1px 7px;border-radius:20px">FULL-TIME</span>`;
+    const payLabel = isPT ? '26.000đ/giờ' : `Lương cứng ${formatVND(emp.salary||0)}`;
     return `<div class="emp-row" onclick="showEmpDetail('${emp.id}')">
       <div class="avatar" style="background:${emp.color||'#667eea'}">${initials}</div>
       <div class="emp-info">
-        <div class="emp-name">${emp.name}</div>
-        <div class="emp-status">Mã: ${emp.id} · Lương: ${formatVND(emp.salary||0)}</div>
+        <div class="emp-name">${emp.name} ${typeBadge}</div>
+        <div class="emp-status">Mã: ${emp.id} · ${payLabel}</div>
       </div>
     </div>`;
   }).join('') || `<p style="color:var(--muted);font-size:0.85rem">Chưa có nhân viên nào</p>`;
@@ -999,6 +1032,7 @@ function renderEmployeeList() {
 function openAddEmpModal() {
   document.getElementById('addEmpModal').classList.remove('hidden');
   selectColor('#667eea'); // reset màu mặc định
+  const t = document.getElementById('newEmpType'); if (t) { t.value = 'fulltime'; onEmpTypeChange(); }
 }
 
 function selectColor(hex) {
@@ -1015,18 +1049,49 @@ function hexToRgb(hex) {
   return `rgb(${r}, ${g}, ${b})`;
 }
 
+function onEmpTypeChange() {
+  const t = document.getElementById('newEmpType').value;
+  document.getElementById('ftSalaryGroup').style.display = (t === 'parttime') ? 'none' : '';
+}
+
+function onEditTypeChange(empId) {
+  const t = document.getElementById(`editEmpType_${empId}`).value;
+  const row = document.getElementById(`editSalaryRow_${empId}`);
+  if (row) row.style.display = (t === 'parttime') ? 'none' : 'flex';
+}
+
+async function saveEmpType(empId) {
+  const t = document.getElementById(`editEmpType_${empId}`).value;
+  const salary = t === 'parttime' ? 0 : Number(document.getElementById(`editEmpSalary_${empId}`).value) || 0;
+  const res = await apiCall('updateEmployee', { empId, updates: { empType: t, salary } });
+  if (res && res.ok) {
+    const emp = employees.find(e => e.id === empId);
+    if (emp) { emp.empType = t; emp.salary = salary; }
+    // cập nhật localStorage
+    const stored = JSON.parse(localStorage.getItem('employees') || '[]');
+    const se = stored.find(e => e.id === empId);
+    if (se) { se.empType = t; se.salary = salary; localStorage.setItem('employees', JSON.stringify(stored)); }
+    showToast('✅ Đã lưu loại nhân viên!', 'success');
+    renderEmployeeList();
+    await loadSalaryData(); renderSalaryTab();
+  } else {
+    showToast('⚠️ Lỗi lưu: ' + (res?.error || 'không rõ'), 'danger');
+  }
+}
+
 async function saveNewEmployee() {
   const name = document.getElementById('newEmpName').value.trim();
   const code = document.getElementById('newEmpCode').value.trim().toUpperCase();
   const pass = document.getElementById('newEmpPass').value;
   const phone = document.getElementById('newEmpPhone').value.trim();
-  const salary = Number(document.getElementById('newEmpSalary').value);
+  const empType = document.getElementById('newEmpType').value;
+  const salary = empType === 'parttime' ? 0 : Number(document.getElementById('newEmpSalary').value);
   const color = document.getElementById('newEmpColor').value;
   if (!name || !code || !pass) { showToast('Điền đủ họ tên, mã NV và mật khẩu!', 'danger'); return; }
   if (pass.length < 4) { showToast('Mật khẩu tối thiểu 4 ký tự!', 'danger'); return; }
   if (employees.find(e => e.id === code)) { showToast('Mã nhân viên đã tồn tại!', 'danger'); return; }
 
-  const emp = { id: code, name, phone, salary, color, created: today() };
+  const emp = { id: code, name, phone, salary, color, created: today(), empType };
   const passHash = await sha256(pass);
 
   // Lưu localStorage trước — không cần Google Sheets
@@ -1110,68 +1175,75 @@ async function rejectOT(id) {
 function renderSalaryTab() {
   // Sales bonus inputs
   document.getElementById('salesBonusInputs').innerHTML = employees.map(emp => {
-    const existing = salaryData[emp.id]?.salesBonus || '';
+    const d = salaryData[emp.id] || {};
+    const existing = d.salesBonus || '';
+    const typeTag = (d.type === 'parttime' || emp.empType === 'parttime') ? 'PT' : 'FT';
     return `<div style="display:flex;align-items:center;gap:10px;margin-bottom:10px">
-      <div style="flex:1;font-size:0.88rem;font-weight:600">${emp.name}</div>
-      <input type="text" inputmode="numeric" id="sales_${emp.id}" value="${existing}" placeholder="1000000"
+      <div style="flex:1;font-size:0.88rem;font-weight:600">${emp.name} <span style="font-size:0.68rem;color:var(--muted)">${typeTag}</span></div>
+      <input type="text" inputmode="numeric" id="sales_${emp.id}" value="${existing}" placeholder="0"
         style="width:140px;padding:8px;border:1.5px solid var(--border);border-radius:8px;font-size:0.88rem;text-align:right">
       <span style="font-size:0.78rem;color:var(--muted)">đ</span>
     </div>`;
   }).join('');
 
-  // Salary table
+  // Salary table theo loại FT/PT
   let totalPayroll = 0;
-  const rows = employees.map(emp => {
+  const CC_FT = DB_CONFIG.CC_FULLTIME, CC_PT = DB_CONFIG.CC_PARTTIME;
+  const html = employees.map(emp => {
     const d = salaryData[emp.id] || {};
-    const baseSalary = emp.salary || 0;
-    const otHours = d.otHours || 0;
-    const otPay = otHours * DB_CONFIG.OVERTIME_RATE;
-    const attendance = d.attendanceBonus ?? DB_CONFIG.BONUS_ATTENDANCE;
-    const tasks = d.tasksBonus ?? DB_CONFIG.BONUS_TASKS;
+    const isPT = (d.type === 'parttime') || (emp.empType === 'parttime');
     const sales = d.salesBonus || 0;
-    const deductions = (d.deductions || []).reduce((s,x) => s + x.amount, 0);
-    const total = baseSalary + otPay + attendance + tasks + sales - deductions;
+    const att = d.attendanceBonus ?? (isPT ? CC_PT : CC_FT);
+    const ccBase = isPT ? CC_PT : CC_FT;
+    const total = d.total ?? 0;
     totalPayroll += total;
-    return { emp, baseSalary, otHours, otPay, attendance, tasks, sales, deductions, total };
-  });
-
-  document.getElementById('totalPayrollDisplay').textContent = formatVND(totalPayroll);
-
-  document.getElementById('salaryTable').innerHTML = rows.map(r => `
-    <div style="border-radius:12px;border:1.5px solid var(--border);padding:14px;margin-bottom:10px">
-      <div style="font-weight:800;margin-bottom:10px;font-size:0.95rem">${r.emp.name}</div>
-      <div style="font-size:0.82rem">
-        ${salaryLine('Lương cơ bản', r.baseSalary)}
-        <div style="display:flex;justify-content:space-between;padding:3px 0;color:${r.otHours > 0 ? 'var(--text)' : 'var(--muted)'}">
-          <span>🌙 Lương ngoài giờ (${r.otHours}h × ${formatVND(DB_CONFIG.OVERTIME_RATE)})</span>
-          <b>${formatVND(r.otPay)}</b>
-        </div>
-        <div style="display:flex;justify-content:space-between;padding:3px 0;color:${r.attendance >= DB_CONFIG.BONUS_ATTENDANCE ? 'var(--text)' : 'var(--danger)'}">
-          <span>Thưởng chuyên cần${r.attendance < DB_CONFIG.BONUS_ATTENDANCE ? ` <span style="font-size:0.72rem;opacity:0.85">(gốc ${formatVND(DB_CONFIG.BONUS_ATTENDANCE)}, trừ ${formatVND(DB_CONFIG.BONUS_ATTENDANCE - r.attendance)})</span>` : ''}</span>
-          <b>${formatVND(r.attendance)}</b>
-        </div>
-        <div style="display:flex;justify-content:space-between;padding:3px 0;color:${r.tasks >= DB_CONFIG.BONUS_TASKS ? 'var(--text)' : 'var(--danger)'}">
-          <span>Thưởng nhiệm vụ${r.tasks < DB_CONFIG.BONUS_TASKS ? ` <span style="font-size:0.72rem;opacity:0.85">(gốc ${formatVND(DB_CONFIG.BONUS_TASKS)}, trừ ${formatVND(DB_CONFIG.BONUS_TASKS - r.tasks)})</span>` : ''}</span>
-          <b>${formatVND(r.tasks)}</b>
-        </div>
-        <div style="display:flex;justify-content:space-between;padding:3px 0;color:${r.sales > 0 ? 'var(--text)' : 'var(--muted)'}">
-          <span>💰 Thưởng doanh số</span>
-          <b>${r.sales > 0 ? formatVND(r.sales) : 'Chưa nhập'}</b>
-        </div>
-        ${r.deductions > 0 ? salaryLine('Trừ vi phạm', -r.deductions, true) : ''}
-      </div>
+    const typeBadge = isPT
+      ? `<span style="background:#dcfce7;color:#15803d;font-size:0.66rem;font-weight:700;padding:1px 7px;border-radius:20px">PART-TIME</span>`
+      : `<span style="background:#dbeafe;color:#1d4ed8;font-size:0.66rem;font-weight:700;padding:1px 7px;border-radius:20px">FULL-TIME</span>`;
+    const ccLine = `<div style="display:flex;justify-content:space-between;padding:3px 0;color:${att >= ccBase ? 'var(--text)' : 'var(--danger)'}">
+        <span>⭐ Chuyên cần${att < ccBase ? ` <span style="font-size:0.72rem;opacity:0.85">(gốc ${formatVND(ccBase)}, trừ ${formatVND(ccBase - att)})</span>` : ''}</span>
+        <b>${formatVND(att)}</b></div>`;
+    const salesLine = `<div style="display:flex;justify-content:space-between;padding:3px 0;color:${sales > 0 ? 'var(--text)' : 'var(--muted)'}">
+        <span>🏆 Thưởng doanh số</span><b>${sales > 0 ? formatVND(sales) : 'Chưa nhập'}</b></div>`;
+    let body;
+    if (isPT) {
+      body = `
+        <div style="display:flex;justify-content:space-between;padding:3px 0">
+          <span>⏱ Giờ công (${d.workHours||0}h × ${formatVND(DB_CONFIG.OVERTIME_RATE)})</span><b>${formatVND(d.hourPay||0)}</b></div>
+        ${ccLine}${salesLine}`;
+    } else {
+      body = `
+        <div style="display:flex;justify-content:space-between;padding:3px 0"><span>💼 Lương cơ bản</span><b>${formatVND(d.baseSalary||0)}</b></div>
+        <div style="display:flex;justify-content:space-between;padding:3px 0;color:${(d.otHours||0)>0?'var(--text)':'var(--muted)'}">
+          <span>🌙 Làm thêm (CN/tối/lễ ${d.otHours||0}h)</span><b>${formatVND(d.otPay||0)}</b></div>
+        ${ccLine}${salesLine}`;
+    }
+    return `<div style="border-radius:12px;border:1.5px solid var(--border);padding:14px;margin-bottom:10px">
+      <div style="font-weight:800;margin-bottom:10px;font-size:0.95rem">${emp.name} ${typeBadge}</div>
+      <div style="font-size:0.82rem">${body}</div>
       <div style="border-top:2px solid var(--border);margin-top:10px;padding-top:10px;display:flex;justify-content:space-between">
         <span style="font-weight:700">TỔNG NHẬN</span>
-        <span class="salary-total">${formatVND(r.total)}</span>
+        <span class="salary-total">${formatVND(total)}</span>
       </div>
-    </div>`).join('') || `<p style="color:var(--muted);font-size:0.85rem">Chưa có dữ liệu nhân viên</p>`;
+    </div>`;
+  }).join('') || `<p style="color:var(--muted);font-size:0.85rem">Chưa có dữ liệu nhân viên</p>`;
+
+  document.getElementById('totalPayrollDisplay').textContent = formatVND(totalPayroll);
+  document.getElementById('salaryTable').innerHTML = html;
 }
 
-function salaryLine(label, amount, isDanger=false) {
-  if (!amount) return '';
-  return `<div style="display:flex;justify-content:space-between;padding:3px 0;color:${isDanger?'var(--danger)':'var(--text)'}">
-    <span>${label}</span><b>${isDanger?'-':''}${formatVND(Math.abs(amount))}</b>
-  </div>`;
+async function autoComputeSalesPool() {
+  const raw = document.getElementById('totalRevenueInput').value || '';
+  const totalRevenue = Number(String(raw).replace(/[^\d]/g, ''));
+  if (!totalRevenue) { showToast('Nhập tổng doanh thu tháng đã nhé!', 'warning'); return; }
+  const res = await apiCall('computeSalesPool', { totalRevenue, month: monthKey() });
+  if (!res || !res.ok) { showToast('Lỗi tính quỹ thưởng', 'danger'); return; }
+  Object.entries(res.bonuses || {}).forEach(([id, amt]) => {
+    const el = document.getElementById(`sales_${id}`); if (el) el.value = amt;
+  });
+  document.getElementById('salesPoolInfo').innerHTML =
+    `Quỹ thưởng: <b>${formatVND(res.pool)}</b> · FT 70% = ${formatVND(res.ftPool)} · PT 30% = ${formatVND(res.ptPool)}.<br>Đã điền gợi ý vào từng người — chị sửa nếu cần rồi bấm <b>Lưu</b>.`;
+  showToast('✅ Đã tính & chia quỹ. Kiểm tra rồi Lưu nhé!', 'success');
 }
 
 async function saveSalesBonus() {

@@ -183,20 +183,12 @@ function checkDailyAttendance() {
 }
 
 function notifyDailySalaryUpdate(employees, date, month) {
-  const otRate = 26000;
   employees.forEach(emp => {
-    const deductions = sheetData(SHEETS.DEDUCTIONS).filter(r =>
-      String(r.empId) === String(emp.id) && monthEq(r.month, month)
-    );
-    const { attendanceBonus, tasksBonus } = calcEmpBonus(deductions, emp);
-    const empSalary = sheetData(SHEETS.SALARY).find(s => String(s.empId) === String(emp.id) && monthEq(s.month, month));
-    const salesBonus  = Number(empSalary?.salesBonus) || 0;
-    const baseSalary  = Number(emp.salary) || 0;
-    const otHours = calcOTHours(emp.id, month);
-    const total = baseSalary + attendanceBonus + tasksBonus + salesBonus + (otHours * otRate);
-    pushEmpNotification(emp.id, date, 'salary_update',
-      `💵 Lương dự kiến hôm nay (${date}): ${total.toLocaleString('vi-VN')}đ — Tăng ca: ${otHours}h · Thưởng: ${(attendanceBonus+tasksBonus).toLocaleString('vi-VN')}đ`
-    );
+    const s = computeSalary(emp, month);
+    const line = s.type === 'parttime'
+      ? `💵 Lương dự kiến tháng này (${date}): ${s.total.toLocaleString('vi-VN')}đ — Giờ công: ${s.workHours}h × 26k · Chuyên cần: ${s.attendanceBonus.toLocaleString('vi-VN')}đ`
+      : `💵 Lương dự kiến tháng này (${date}): ${s.total.toLocaleString('vi-VN')}đ — Cơ bản ${s.baseSalary.toLocaleString('vi-VN')}đ · Chuyên cần ${s.attendanceBonus.toLocaleString('vi-VN')}đ · Tăng ca ${s.otHours}h`;
+    pushEmpNotification(emp.id, date, 'salary_update', line);
   });
 }
 
@@ -261,6 +253,8 @@ function doGet(e) {
       case 'login':               result = handleLogin(data); break;
       case 'getEmployees':        result = getEmployees(); break;
       case 'addEmployee':         result = addEmployee(data); break;
+      case 'updateEmployee':      result = updateEmployee(data); break;
+      case 'computeSalesPool':    result = computeSalesPool(data.totalRevenue, data.month); break;
       case 'deleteEmployee':      result = deleteEmployee(data); break;
       case 'checkin':             result = handleCheckin(data); break;
       case 'checkout':            result = handleCheckout(data); break;
@@ -362,7 +356,7 @@ function getSheet(name) {
 
 function initSheet(sheet, name) {
   const headers = {
-    [SHEETS.EMPLOYEES]:  ['id','name','phone','salary','color','created','passHash','eveningOnly'],
+    [SHEETS.EMPLOYEES]:  ['id','name','phone','salary','color','created','passHash','eveningOnly','empType'],
     [SHEETS.CHECKIN]:    ['empId','date','shift','checkinTime','checkoutTime','lat','lng','late','lateMin','approved'],
     [SHEETS.CHECKLIST]:  ['empId','date','taskId','done','doneTime'],
     [SHEETS.SUPPLY]:     ['empId','date','time','carton_nap_gap_35x25x7','carton_nap_gap_20x15x6','carton_doi_khau_40x30x20','carton_doi_khau_35x25x15','carton_doi_khau_12x12x12','hop_dong_ho','hop_vong_tay','bang_dinh','xop_60cm','xop_40cm','giay_in_don','decan_noi','decan_vanh','decan_vua','giay_nen_vua','hasAlert','reportedBy','onBehalfOf'],
@@ -546,15 +540,34 @@ function handleLogin(data) {
   // Nhận passHash từ client (đã hash SHA-256), hoặc hash pass cũ để tương thích
   const clientHash = passHash || hashPass(pass || '');
   if (emp.passHash !== clientHash) return { ok: false, error: 'Sai mật khẩu' };
-  return { ok: true, user: { id: emp.id, name: emp.name, phone: emp.phone, color: emp.color } };
+  return { ok: true, user: { id: emp.id, name: emp.name, phone: emp.phone, color: emp.color, empType: empTypeOf(emp) } };
 }
 
 // ─── EMPLOYEES ────────────────────────────────────────────────────
 function getEmployees() {
   const data = sheetData(SHEETS.EMPLOYEES).map(e => ({
-    id: e.id, name: e.name, phone: e.phone, salary: Number(e.salary)||0, color: e.color, created: e.created
+    id: e.id, name: e.name, phone: e.phone, salary: Number(e.salary)||0, color: e.color, created: e.created,
+    empType: empTypeOf(e)
   }));
   return { ok: true, data };
+}
+
+// Cập nhật thông tin 1 nhân viên (loại FT/PT, lương, phone, màu, tên)
+function updateEmployee(data) {
+  const { empId, updates } = data;
+  const sheet = getSheet(SHEETS.EMPLOYEES);
+  const vals = sheet.getDataRange().getValues();
+  const headers = vals[0];
+  for (let i = 1; i < vals.length; i++) {
+    if (String(vals[i][0]) === String(empId)) {
+      Object.keys(updates || {}).forEach(k => {
+        const c = headers.indexOf(k);
+        if (c >= 0) sheet.getRange(i + 1, c + 1).setValue(updates[k]);
+      });
+      return { ok: true };
+    }
+  }
+  return { ok: false, error: 'Không tìm thấy nhân viên' };
 }
 
 function deleteEmployee(data) {
@@ -1081,6 +1094,159 @@ function calcOTHours(empId, month) {
   return Math.round((otFromSched + otOld) * 10) / 10;
 }
 
+// ═══ CƠ CHẾ LƯƠNG 2 LOẠI FT/PT (áp dụng 01/01/2027) ══════════════════
+const PAY = {
+  FT_BASE: 6500000, CC_FT: 500000, CC_PT: 300000, RATE: 26000,
+  SHIFT_HOURS: { morning: 4, afternoon: 4.5, evening: 3 },
+  FT_PAID_LEAVE: 4,
+  CC_FT_LEAVE_PERM: 50000, CC_FT_ABSENT_UNPERM: 200000,
+  CC_PT_ABSENT_PERM: 30000, CC_PT_ABSENT_UNPERM: 100000,
+  PT_FULL_HOURS: 180,
+  SALES_POOL_BASE: 1500000, SALES_THRESHOLD: 700000000,
+  SALES_RATE_OVER: 0.008, SALES_SPLIT_FT: 0.70, SALES_SPLIT_PT: 0.30,
+};
+
+// Loại nhân viên: 'fulltime' | 'parttime' (suy ngược từ eveningOnly cũ nếu chưa set)
+function empTypeOf(emp) {
+  const t = String((emp && emp.empType) || '').toLowerCase().trim();
+  if (t === 'parttime' || t === 'pt' || t === 'part-time') return 'parttime';
+  if (t === 'fulltime' || t === 'ft' || t === 'full-time') return 'fulltime';
+  const ev = emp && (emp.eveningOnly === true || String(emp.eveningOnly).toUpperCase() === 'TRUE' || String(emp.eveningOnly) === '1');
+  return ev ? 'parttime' : 'fulltime';
+}
+
+function _dow(dateStr) { // 0=CN..6=T7, ổn định theo UTC
+  const p = String(dateStr).slice(0, 10).split('-');
+  return new Date(Date.UTC(+p[0], (+p[1]) - 1, +p[2])).getUTCDay();
+}
+function _shiftH(shift) { return PAY.SHIFT_HOURS[shift || 'morning'] || 0; }
+
+function _monthCheckins(empId, month) {
+  return sheetData(SHEETS.CHECKIN).filter(r =>
+    String(r.empId) === String(empId) && monthEq(r.date, month) && r.checkinTime);
+}
+function _monthSchedule(empId, month) {
+  const all = sheetData(SHEETS.SCHEDULE).filter(r =>
+    String(r.empId) === String(empId) && monthEq(r.date, month));
+  const map = {};
+  all.forEach(r => { map[String(r.date).slice(0, 10)] = r; });
+  return map;
+}
+function _approvedLeaveDays(empId, month) {
+  const set = {};
+  sheetData(SHEETS.LEAVE_REQUESTS).filter(r =>
+    String(r.empId) === String(empId) && monthEq(r.date, month) && r.status === 'approved'
+  ).forEach(r => { set[String(r.date).slice(0, 10)] = r.shift || 'fullday'; });
+  return set;
+}
+
+// PT: tổng giờ công × 26k (lễ ×2) từ các ca ĐÃ check-in
+function calcPTPay(empId, month) {
+  let hours = 0, pay = 0;
+  _monthCheckins(empId, month).forEach(r => {
+    const h = _shiftH(r.shift);
+    hours += h;
+    pay += h * PAY.RATE * (isHolidayDate(r.date) ? 2 : 1);
+  });
+  return { hours: Math.round(hours * 10) / 10, pay: Math.round(pay) };
+}
+
+// FT: giờ làm thêm = ca tối + ngày CN + ngày lễ (lễ ×2), từ check-in thực
+function calcFTOvertime(empId, month) {
+  let hours = 0, pay = 0;
+  _monthCheckins(empId, month).forEach(r => {
+    const isSun = _dow(r.date) === 0, isHol = isHolidayDate(r.date), isEve = r.shift === 'evening';
+    if (isSun || isHol || isEve) {
+      const h = _shiftH(r.shift);
+      hours += h;
+      pay += h * PAY.RATE * (isHol ? 2 : 1);
+    }
+  });
+  return { hours: Math.round(hours * 10) / 10, pay: Math.round(pay) };
+}
+
+// Chuyên cần theo loại — trừ theo nghỉ/vắng
+function calcAttendanceCC(emp, month) {
+  const type = empTypeOf(emp);
+  const sched = _monthSchedule(emp.id, month);
+  const leave = _approvedLeaveDays(emp.id, month);
+  const didCheckin = {};
+  _monthCheckins(emp.id, month).forEach(r => { didCheckin[String(r.date).slice(0, 10)] = true; });
+
+  if (type === 'fulltime') {
+    const offList = [];
+    Object.keys(sched).forEach(d => {
+      if (isHolidayDate(d)) return;                  // lễ nghỉ có lương, không tính
+      const sh = sched[d].shift || 'fullday';
+      if (sh === 'off') offList.push({ date: d, permitted: true });      // chủ động đăng ký nghỉ
+      else if (!didCheckin[d]) offList.push({ date: d, permitted: !!leave[d] }); // đăng ký làm mà vắng
+    });
+    offList.sort((a, b) => (a.permitted === b.permitted) ? 0 : (a.permitted ? -1 : 1));
+    let freed = 0, deduct = 0;
+    const overDays = [];
+    offList.forEach(o => {
+      if (freed < PAY.FT_PAID_LEAVE) { freed++; return; }
+      deduct += o.permitted ? PAY.CC_FT_LEAVE_PERM : PAY.CC_FT_ABSENT_UNPERM;
+      overDays.push(o);
+    });
+    return { type, cc: Math.max(0, PAY.CC_FT - deduct), deduct, offDays: offList.length, paidLeave: PAY.FT_PAID_LEAVE, overDays };
+  }
+  // PT
+  let deduct = 0; const absent = [];
+  Object.keys(sched).forEach(d => {
+    const row = sched[d], sh = row.shift || 'off';
+    const registeredWork = (sh !== 'off') || row.eveningStart;
+    if (!registeredWork || didCheckin[d]) return;
+    const permitted = !!leave[d];
+    deduct += permitted ? PAY.CC_PT_ABSENT_PERM : PAY.CC_PT_ABSENT_UNPERM;
+    absent.push({ date: d, permitted });
+  });
+  return { type, cc: Math.max(0, PAY.CC_PT - deduct), deduct, absentShifts: absent.length, absent };
+}
+
+// Lương đầy đủ 1 nhân viên theo loại
+function computeSalary(emp, month) {
+  const type = empTypeOf(emp);
+  const empSalary = sheetData(SHEETS.SALARY).find(s => String(s.empId) === String(emp.id) && monthEq(s.month, month));
+  const salesBonus = Number(empSalary && empSalary.salesBonus) || 0;
+  const cc = calcAttendanceCC(emp, month);
+  if (type === 'parttime') {
+    const pt = calcPTPay(emp.id, month);
+    return {
+      type, baseSalary: 0, workHours: pt.hours, hourPay: pt.pay,
+      attendanceBonus: cc.cc, ccDeduct: cc.deduct, absentShifts: cc.absentShifts || 0,
+      otHours: 0, otPay: 0, salesBonus, total: pt.pay + cc.cc + salesBonus,
+      confirmed: !!(empSalary && empSalary.confirmed === 'TRUE'),
+    };
+  }
+  const base = Number(emp.salary) || PAY.FT_BASE;
+  const ot = calcFTOvertime(emp.id, month);
+  return {
+    type, baseSalary: base, workHours: 0, hourPay: 0,
+    attendanceBonus: cc.cc, ccDeduct: cc.deduct, offDays: cc.offDays || 0, paidLeave: cc.paidLeave || PAY.FT_PAID_LEAVE,
+    otHours: ot.hours, otPay: ot.pay, salesBonus, total: base + cc.cc + ot.pay + salesBonus,
+    confirmed: !!(empSalary && empSalary.confirmed === 'TRUE'),
+  };
+}
+
+// Tính & chia quỹ thưởng doanh số theo tổng doanh thu công ty trong tháng
+function computeSalesPool(totalRevenue, month) {
+  const rev = Number(totalRevenue) || 0;
+  const pool = PAY.SALES_POOL_BASE + Math.max(0, rev - PAY.SALES_THRESHOLD) * PAY.SALES_RATE_OVER;
+  const emps = sheetData(SHEETS.EMPLOYEES).filter(e => e.role !== 'boss' && e.id);
+  const fts = emps.filter(e => empTypeOf(e) === 'fulltime');
+  const pts = emps.filter(e => empTypeOf(e) === 'parttime');
+  const ftPool = pool * PAY.SALES_SPLIT_FT, ptPool = pool * PAY.SALES_SPLIT_PT;
+  const bonuses = {};
+  // FT chia đều
+  if (fts.length) { const per = Math.round(ftPool / fts.length); fts.forEach(e => bonuses[e.id] = per); }
+  // PT chia theo giờ (quy đổi, tối đa 180h — làm ≥180h hưởng trọn phần)
+  const ptHours = pts.map(e => ({ id: e.id, h: Math.min(PAY.PT_FULL_HOURS, calcPTPay(e.id, month).hours) }));
+  const totalPtH = ptHours.reduce((s, x) => s + x.h, 0);
+  ptHours.forEach(x => { bonuses[x.id] = totalPtH > 0 ? Math.round(ptPool * x.h / totalPtH) : 0; });
+  return { ok: true, pool: Math.round(pool), ftPool: Math.round(ftPool), ptPool: Math.round(ptPool), bonuses };
+}
+
 // Tính bonus/deduction cho 1 nhân viên
 // emp (tùy chọn): nếu emp.eveningOnly là TRUE → NV chỉ làm ca tối, không có thưởng
 // chuyên cần & thưởng nhiệm vụ (vì không check-in ca ngày, không làm checklist)
@@ -1168,27 +1334,16 @@ function clearMonthPenalties() {
 
 function getSalaryData(data) {
   const { month } = data;
-  const employees = sheetData(SHEETS.EMPLOYEES);
+  const employees = sheetData(SHEETS.EMPLOYEES).filter(e => e.role !== 'boss' && e.id);
   const deductions = sheetData(SHEETS.DEDUCTIONS).filter(r => monthEq(r.month, month));
-  const salaries = sheetData(SHEETS.SALARY).filter(r => monthEq(r.month, month));
-  const checkins = sheetData(SHEETS.CHECKIN).filter(r => r.date && r.date.startsWith(month));
 
   const result = {};
   employees.forEach(emp => {
-    const empDeductions = deductions.filter(d => String(d.empId) === String(emp.id));
-    const empSalary = salaries.find(s => String(s.empId) === String(emp.id));
-    const otHours = calcOTHours(emp.id, month);
-    const { attendanceBonus, tasksBonus: taskBonus } = calcEmpBonus(empDeductions, emp);
-
-    result[emp.id] = {
-      baseSalary: Number(emp.salary) || 0,
-      otHours: Math.round(otHours * 10) / 10,
-      attendanceBonus,
-      tasksBonus: taskBonus,
-      salesBonus: Number(empSalary?.salesBonus) || 0,
-      deductions: empDeductions,
-      confirmed: empSalary?.confirmed === 'TRUE',
-    };
+    const s = computeSalary(emp, month);
+    result[emp.id] = Object.assign({}, s, {
+      name: emp.name,
+      deductions: deductions.filter(d => String(d.empId) === String(emp.id)),
+    });
   });
   return { ok: true, data: result };
 }
@@ -1196,22 +1351,13 @@ function getSalaryData(data) {
 // Trả về chi tiết lương + deductions của 1 nhân viên cụ thể (dùng cho employee app)
 function getEmpSalaryDetail(data) {
   const { empId, month } = data;
-  const deductions = sheetData(SHEETS.DEDUCTIONS).filter(r =>
-    monthEq(r.month, month) && String(r.empId) === String(empId)
-  );
-  // Lương cơ bản & thưởng doanh số
   const emp = sheetData(SHEETS.EMPLOYEES).find(e => String(e.id) === String(empId));
-  const { attendanceBonus, tasksBonus } = calcEmpBonus(deductions, emp);
-  const baseSalary = Number(emp?.salary) || 0;
-  const empSalary  = sheetData(SHEETS.SALARY).find(s => String(s.empId) === String(empId) && monthEq(s.month, month));
-  const salesBonus = Number(empSalary?.salesBonus) || 0;
-
-  // Giờ tăng ca (dùng helper chung: actualHours > 0, ngày lễ ×2, cộng Overtime cũ)
-  const otRate = 26000;
-  const otHours = calcOTHours(empId, month);
-  const otPay = Math.round(otHours * 10) / 10 * otRate;
-
-  return { ok: true, data: { attendanceBonus, tasksBonus, deductions, baseSalary, salesBonus, otHours: Math.round(otHours*10)/10, otPay } };
+  if (!emp) return { ok: true, data: { type: 'fulltime', baseSalary: 0, attendanceBonus: 0, otHours: 0, otPay: 0, salesBonus: 0, workHours: 0, hourPay: 0, total: 0, deductions: [] } };
+  const s = computeSalary(emp, month);
+  // chỉ trả các khoản trừ CC/thưởng (checklist không còn trừ tiền)
+  const deductions = sheetData(SHEETS.DEDUCTIONS).filter(r =>
+    monthEq(r.month, month) && String(r.empId) === String(empId));
+  return { ok: true, data: Object.assign({}, s, { deductions }) };
 }
 
 function saveSalesBonus(data) {
@@ -1351,35 +1497,32 @@ function sendMonthlySalary() {
   let bossSummary = `📊 <b>TỔNG KẾT LƯƠNG THÁNG ${month}</b>\n${'─'.repeat(28)}\n`;
 
   employees.forEach(emp => {
-    const deductions   = sheetData(SHEETS.DEDUCTIONS).filter(r => monthEq(r.month, month) && String(r.empId) === String(emp.id));
-    const { attendanceBonus, tasksBonus } = calcEmpBonus(deductions, emp);
-    const empSalary    = sheetData(SHEETS.SALARY).find(s => String(s.empId) === String(emp.id) && monthEq(s.month, month));
-    const salesBonus   = Number(empSalary?.salesBonus) || 0;
-    const baseSalary   = Number(emp.salary) || 0;
-    const otHours      = Math.round(calcOTHours(emp.id, month) * 10) / 10;
-    const otPay        = otHours * otRate;
-    const total        = baseSalary + attendanceBonus + tasksBonus + salesBonus + otPay;
-
+    const s = computeSalary(emp, month);
     const fmt = n => Number(n).toLocaleString('vi-VN');
+    const typeLabel = s.type === 'parttime' ? 'Part-time' : 'Full-time';
 
-    const empMsg =
+    let empMsg =
       `📊 <b>BẢNG LƯƠNG THÁNG ${month}</b>\n` +
-      `👤 <b>${emp.name}</b>\n` +
+      `👤 <b>${emp.name}</b> (${typeLabel})\n` +
+      `${'─'.repeat(28)}\n`;
+    if (s.type === 'parttime') {
+      empMsg +=
+        `⏱ Giờ công: ${s.workHours}h × 26.000đ = ${fmt(s.hourPay)}đ\n` +
+        `⭐ Thưởng chuyên cần: ${fmt(s.attendanceBonus)}đ\n`;
+    } else {
+      empMsg +=
+        `💼 Lương cơ bản: ${fmt(s.baseSalary)}đ\n` +
+        `🌙 Làm thêm (CN/tối/lễ ${s.otHours}h): ${fmt(s.otPay)}đ\n` +
+        `⭐ Thưởng chuyên cần: ${fmt(s.attendanceBonus)}đ\n`;
+    }
+    empMsg +=
+      `🏆 Thưởng doanh số: ${fmt(s.salesBonus)}đ\n` +
       `${'─'.repeat(28)}\n` +
-      `💼 Lương cơ bản: ${fmt(baseSalary)}đ\n` +
-      `🌙 Lương ngoài giờ (${otHours}h × 26.000đ): ${fmt(otPay)}đ\n` +
-      `⭐ Thưởng chuyên cần: ${fmt(attendanceBonus)}đ\n` +
-      `✅ Thưởng nhiệm vụ: ${fmt(tasksBonus)}đ\n` +
-      `🏆 Thưởng doanh số: ${fmt(salesBonus)}đ\n` +
-      `${'─'.repeat(28)}\n` +
-      `💰 <b>TỔNG NHẬN: ${fmt(total)}đ</b>\n` +
+      `💰 <b>TỔNG NHẬN: ${fmt(s.total)}đ</b>\n` +
       `📅 Chốt lương: ${date}`;
 
-    // Gửi vào app nhân viên
     pushEmpNotification(emp.id, date, 'monthly_salary', empMsg);
-
-    // Gộp vào tổng kết cho Boss
-    bossSummary += `👤 ${emp.name}: <b>${fmt(total)}đ</b> (CB: ${fmt(baseSalary)} + OT: ${fmt(otPay)} + Thưởng: ${fmt(attendanceBonus+tasksBonus+salesBonus)})\n`;
+    bossSummary += `👤 ${emp.name} (${typeLabel}): <b>${fmt(s.total)}đ</b>\n`;
   });
 
   // Gửi tổng kết cho Boss qua Telegram
