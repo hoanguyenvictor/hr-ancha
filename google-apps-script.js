@@ -354,6 +354,16 @@ function getSheet(name) {
   return sheet;
 }
 
+// Tự thêm cột vào cuối header nếu còn thiếu (để không phải sửa sheet tay)
+function ensureColumn(sheetName, colName) {
+  const sheet = getSheet(sheetName);
+  const lastCol = Math.max(1, sheet.getLastColumn());
+  const headers = sheet.getRange(1, 1, 1, lastCol).getValues()[0];
+  if (headers.indexOf(colName) === -1) {
+    sheet.getRange(1, lastCol + 1).setValue(colName);
+  }
+}
+
 function initSheet(sheet, name) {
   const headers = {
     [SHEETS.EMPLOYEES]:  ['id','name','phone','salary','color','created','passHash','eveningOnly','empType'],
@@ -555,6 +565,7 @@ function getEmployees() {
 // Cập nhật thông tin 1 nhân viên (loại FT/PT, lương, phone, màu, tên)
 function updateEmployee(data) {
   const { empId, updates } = data;
+  if (updates && 'empType' in updates) ensureColumn(SHEETS.EMPLOYEES, 'empType');
   const sheet = getSheet(SHEETS.EMPLOYEES);
   const vals = sheet.getDataRange().getValues();
   const headers = vals[0];
@@ -585,6 +596,7 @@ function deleteEmployee(data) {
 
 function addEmployee(data) {
   const { emp, passHash, pass } = data;
+  ensureColumn(SHEETS.EMPLOYEES, 'empType'); // tự tạo cột nếu sheet chưa có
   const existing = sheetData(SHEETS.EMPLOYEES);
   if (existing.find(e => e.id === emp.id)) return { ok: false, error: 'Mã NV đã tồn tại' };
   // Nhận passHash từ client, hoặc hash pass cũ để tương thích
