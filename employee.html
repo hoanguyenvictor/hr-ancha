@@ -1763,7 +1763,37 @@ function buildScheduleForm() {
          <option value="fullday" ${sel('fullday')}>🌞 Cả ngày (sáng + chiều)</option>`
       : `<option value="fullday" ${sel('fullday')}>🟦 Làm cả ngày (8:00–18:00)</option>
          <option value="off" ${sel('off')}>🔴 Nghỉ</option>`;
-    const otLabel = isPT ? `🌙 Đăng ký ca tối (19:30–22:30 · 3h)${holiday ? ' ×2' : ''}` : `🌙 Đăng ký làm thêm ca tối${holiday ? ' (×2 lương)' : ''}`;
+    const otLabel = isPT ? `🌙 Đăng ký ca tối (19:30–22:30 · 3h)${holiday ? ' ×2' : ''}` : `🌙 Làm thêm ca tối${holiday ? ' (×2 lương)' : ''}`;
+    // FT: ca tối CHỈ cho đăng ký vào Chủ nhật / ngày lễ (không khuyến khích làm cả ngày + tối).
+    // PT: luôn cho đăng ký ca tối.
+    const showOT = isPT || dk === 'sun' || !!holiday;
+    const otBlock = showOT ? `
+      <div style="display:flex;align-items:center;gap:8px;margin-bottom:6px">
+        <input type="checkbox" id="hasOT_${dk}" onchange="toggleEveningInputs('${dk}')"
+          style="width:16px;height:16px;cursor:pointer">
+        <label for="hasOT_${dk}" style="font-size:0.82rem;font-weight:600;color:var(--primary);cursor:pointer">
+          ${otLabel}
+        </label>
+      </div>
+      <div id="eveningInputs_${dk}" style="display:none;padding:8px;background:white;border-radius:8px;border:1px solid #ddd">
+        <div style="display:flex;gap:8px;margin-bottom:6px">
+          <div style="flex:1"><label style="font-size:0.78rem;color:var(--muted)">Từ giờ</label>
+            <input type="time" id="eStart_${dk}" value="19:30" min="00:00" max="23:59"
+              style="width:100%;padding:6px;border-radius:6px;border:1px solid #ddd"
+              oninput="calcOTHours('${dk}')"></div>
+          <div style="flex:1"><label style="font-size:0.78rem;color:var(--muted)">Đến giờ</label>
+            <input type="time" id="eEnd_${dk}" value="22:30" min="00:00" max="23:59"
+              style="width:100%;padding:6px;border-radius:6px;border:1px solid #ddd"
+              oninput="calcOTHours('${dk}')"></div>
+        </div>
+        <div style="display:flex;align-items:center;gap:8px;padding:8px 10px;background:#f8fafc;border-radius:8px;margin-bottom:6px">
+          <span style="font-size:0.78rem;color:var(--muted)">Số giờ tự động:</span>
+          <span id="eHours_${dk}" style="font-weight:700;color:var(--primary);font-size:0.95rem">3 tiếng</span>
+        </div>
+        <div style="font-size:0.78rem;${holiday?'color:#ef4444;font-weight:600':'color:var(--muted)'}">
+          ${holiday?'🎌 Ngày lễ — ':''} Lương ngoài giờ: ${formatVND(otRate)}/giờ
+        </div>
+      </div>` : '';
     return `<div style="margin-bottom:12px;padding:10px;background:${holiday?'#fff5f5':'var(--bg)'};border-radius:10px;border:1px solid ${holiday?'#fecaca':'#eee'}">
       <div style="font-weight:700;font-size:0.88rem;margin-bottom:8px">${DAY_NAMES[i]} — ${date}${holidayBadge}</div>
 
@@ -1772,33 +1802,7 @@ function buildScheduleForm() {
         style="width:100%;padding:8px;border-radius:8px;border:1px solid #ddd;font-size:0.85rem;margin-bottom:10px">
         ${optionsHtml}
       </select>
-
-      <div style="display:flex;align-items:center;gap:8px;margin-bottom:6px">
-        <input type="checkbox" id="hasOT_${dk}" onchange="toggleEveningInputs('${dk}')"
-          style="width:16px;height:16px;cursor:pointer">
-        <label for="hasOT_${dk}" style="font-size:0.82rem;font-weight:600;color:var(--primary);cursor:pointer">
-          ${otLabel}
-        </label>
-      </div>
-      <div id="eveningInputs_${DAY_KEYS[i]}" style="display:none;padding:8px;background:white;border-radius:8px;border:1px solid #ddd">
-        <div style="display:flex;gap:8px;margin-bottom:6px">
-          <div style="flex:1"><label style="font-size:0.78rem;color:var(--muted)">Từ giờ</label>
-            <input type="time" id="eStart_${DAY_KEYS[i]}" value="19:30" min="00:00" max="23:59"
-              style="width:100%;padding:6px;border-radius:6px;border:1px solid #ddd"
-              oninput="calcOTHours('${DAY_KEYS[i]}')"></div>
-          <div style="flex:1"><label style="font-size:0.78rem;color:var(--muted)">Đến giờ</label>
-            <input type="time" id="eEnd_${DAY_KEYS[i]}" value="22:00" min="00:00" max="23:59"
-              style="width:100%;padding:6px;border-radius:6px;border:1px solid #ddd"
-              oninput="calcOTHours('${DAY_KEYS[i]}')"></div>
-        </div>
-        <div style="display:flex;align-items:center;gap:8px;padding:8px 10px;background:#f8fafc;border-radius:8px;margin-bottom:6px">
-          <span style="font-size:0.78rem;color:var(--muted)">Số giờ tự động:</span>
-          <span id="eHours_${DAY_KEYS[i]}" style="font-weight:700;color:var(--primary);font-size:0.95rem">2.5 tiếng</span>
-        </div>
-        <div style="font-size:0.78rem;${holiday?'color:#ef4444;font-weight:600':'color:var(--muted)'}">
-          ${holiday?'🎌 Ngày lễ — ':''} Lương ngoài giờ: ${formatVND(otRate)}/giờ
-        </div>
-      </div>
+      ${otBlock}
     </div>`;
   }).join('');
 }
