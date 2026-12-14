@@ -17,6 +17,7 @@ const DB_CONFIG = {
   SCHEDULE_OPEN_HOUR: 15,      // Mở đăng ký lịch từ 15h Chủ Nhật
   SCHEDULE_CLOSE_HOUR: 23,     // Đóng đăng ký lịch lúc 23h30
   SCHEDULE_CLOSE_MIN: 30,
+  SCHEDULE_OPEN_OVERRIDE_UNTIL: '2026-12-15', // Mở linh động (bất kể thứ) đến HẾT ngày này; để '' nếu bỏ
   OVERTIME_RATE: 26000,        // VND/giờ (tăng ca FT & giờ công PT)
   PENALTY_AMOUNT: 50000,       // VND/lần vi phạm (muộn, về sớm, đăng ký lịch trễ...)
   BONUS_ATTENDANCE: 300000,    // (cũ) — nay dùng CC theo loại bên dưới
