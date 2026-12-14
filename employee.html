@@ -52,7 +52,7 @@
       <!-- Ca Chiều -->
       <div style="background:rgba(255,255,255,0.15);border-radius:14px;padding:12px;text-align:center">
         <div style="font-size:0.78rem;font-weight:700;opacity:0.9;margin-bottom:6px">🌆 CA CHIỀU</div>
-        <div style="font-size:0.75rem;opacity:0.8;margin-bottom:8px" id="afternoonStatus">13:00 – 17:30</div>
+        <div style="font-size:0.75rem;opacity:0.8;margin-bottom:8px" id="afternoonStatus">13:30 – 18:00</div>
         <button class="btn" id="afternoonBtn" style="background:white;color:var(--primary);font-weight:700;width:100%;padding:8px;font-size:0.82rem" onclick="doShiftAction('afternoon')">
           📍 Check-in
         </button>
@@ -826,7 +826,7 @@ function renderHome() {
       aBtn.textContent = '🏁 Check-out'; aBtn.style.color = 'var(--warning)';
     }
   } else {
-    aSt.textContent = '13:00 – 17:30'; aBtn.textContent = '📍 Check-in'; aBtn.disabled = false;
+    aSt.textContent = '13:30 – 18:00'; aBtn.textContent = '📍 Check-in'; aBtn.disabled = false;
   }
 
   // Ca Tối (tăng ca online)
@@ -941,9 +941,17 @@ async function doShiftAction(shift) {
   const nowH = new Date().getHours(), nowM = new Date().getMinutes();
   const nowTotal = nowH * 60 + nowM;
   if (isCheckin) {
-    if (shift === 'morning'   && (nowTotal < 7*60+30 || nowTotal >= 12*60))  { showToast('⏰ Ca sáng chỉ check-in từ 7:30 – 12:00', 'warning'); return; }
-    if (shift === 'afternoon' && (nowTotal < 12*60+30 || nowTotal >= 18*60)) { showToast('⏰ Ca chiều chỉ check-in từ 12:30 – 18:00', 'warning'); return; }
-    if (shift === 'evening'   && nowTotal < 19*60)                           { showToast('⏰ Ca tối chỉ check-in từ 19:00 trở đi', 'warning'); return; }
+    // Chỉ cho check-in trong 15 phút kể từ giờ vào ca; quá 15' → đóng cổng, coi như nghỉ
+    const grace = DB_CONFIG.LATE_GRACE_MINUTES || 15;
+    const early = DB_CONFIG.CHECKIN_EARLY_WINDOW || 60;
+    const parse = s => { const [h, m] = String(s).split(':').map(Number); return h * 60 + m; };
+    const evStart = (state.todayData && state.todayData.eveningStart) || DB_CONFIG.EVENING_START || '19:30';
+    const startMin = shift === 'morning' ? parse(DB_CONFIG.MORNING_START)
+                   : shift === 'afternoon' ? parse(DB_CONFIG.AFTERNOON_START)
+                   : parse(evStart);
+    const hhmm = t => `${String(Math.floor((((t % 1440) + 1440) % 1440) / 60)).padStart(2, '0')}:${String(((t % 60) + 60) % 60).padStart(2, '0')}`;
+    if (nowTotal < startMin - early) { showToast(`⏰ Chưa tới giờ check-in ca này — mở từ ${hhmm(startMin - early)}`, 'warning'); return; }
+    if (nowTotal > startMin + grace) { showToast(`🔒 Đã quá 15 phút (sau ${hhmm(startMin + grace)}) — cổng check-in đã đóng, ca này tính là nghỉ`, 'danger'); return; }
   } else {
     if (shift === 'morning'   && nowTotal >= 12*60+15) { showToast('🔒 Đã qua 12:15 — không thể checkout ca sáng', 'warning'); return; }
     if (shift === 'afternoon' && nowTotal >= 19*60) { showToast('🔒 Đã qua 19:00 — không thể checkout ca chiều', 'warning'); return; }
@@ -1015,7 +1023,7 @@ async function doShiftAction(shift) {
       showToast(late ? `⚠️ ${prefix}Check-in ${shiftLabel} lúc ${timeStr} — trễ ${diffMin} phút · Trừ 50.000đ thưởng` : `✅ ${prefix}Check-in ${shiftLabel} ${timeStr} — Đúng giờ!`, late ? 'warning' : 'success');
     } else {
       // Check-out — phát hiện về sớm
-      const endMap = { morning: '12:00', afternoon: '17:30', evening: '22:00' };
+      const endMap = { morning: '12:00', afternoon: '18:00', evening: '22:30' };
       const endStr = endMap[shift] || '12:00';
       const [eh, em2] = endStr.split(':').map(Number);
       const [ch, cm] = timeStr.split(':').map(Number);

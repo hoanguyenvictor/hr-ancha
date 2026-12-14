@@ -10,10 +10,11 @@ const DB_CONFIG = {
   OFFICE_RADIUS_M: 300,        // Bán kính cho phép check-in (mét)
   MORNING_START: '08:00',      // Ca sáng bắt đầu
   MORNING_END:   '12:00',      // Ca sáng kết thúc
-  AFTERNOON_START: '13:00',    // Ca chiều bắt đầu
-  AFTERNOON_END:   '17:30',    // Ca chiều kết thúc
+  AFTERNOON_START: '13:30',    // Ca chiều bắt đầu
+  AFTERNOON_END:   '18:00',    // Ca chiều kết thúc
   EVENING_START: '19:30',      // Ca tối bắt đầu (mặc định)
-  LATE_GRACE_MINUTES: 5,       // Cho phép trễ tối đa (phút)
+  LATE_GRACE_MINUTES: 15,      // Chỉ cho check-in trong 15 phút kể từ giờ vào ca; quá 15' ĐÓNG cổng → coi như nghỉ
+  CHECKIN_EARLY_WINDOW: 60,    // Cho check-in sớm tối đa trước giờ vào ca (phút)
   SCHEDULE_OPEN_HOUR: 15,      // Mở đăng ký lịch từ 15h Chủ Nhật
   SCHEDULE_CLOSE_HOUR: 23,     // Đóng đăng ký lịch lúc 23h30
   SCHEDULE_CLOSE_MIN: 30,
