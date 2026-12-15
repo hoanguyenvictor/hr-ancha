@@ -1747,26 +1747,27 @@ function buildScheduleForm() {
   const isPT = state.user && state.user.empType === 'parttime';
   const banner = isPT
     ? `<div style="background:#dcfce7;border:1px solid #86efac;border-radius:10px;padding:10px;margin-bottom:12px;font-size:0.8rem;color:#15803d">🟩 <b>Part-time</b> — đăng ký đúng các ca bạn sẽ làm (sáng 4h / chiều 4,5h / tối 3h). Lương = giờ công × 26.000đ. Làm đủ <b>180h/tháng</b> mới hưởng trọn thưởng doanh số.</div>`
-    : `<div style="background:#dbeafe;border:1px solid #93c5fd;border-radius:10px;padding:10px;margin-bottom:12px;font-size:0.8rem;color:#1d4ed8">🟦 <b>Full-time</b> — mặc định nghỉ Chủ nhật, bạn được <b>đổi ngày nghỉ</b> hoặc gộp nghỉ. Mỗi tháng <b>4 ngày nghỉ có lương</b> (chưa kể lễ). Nghỉ quá 4 ngày hoặc nghỉ sai lịch đã đăng ký sẽ bị trừ chuyên cần.</div>`;
+    : `<div style="background:#dbeafe;border:1px solid #93c5fd;border-radius:10px;padding:10px;margin-bottom:12px;font-size:0.8rem;color:#1d4ed8">🟦 <b>Full-time</b> — T2–T7 chọn <b>Làm cả ngày / Nghỉ</b> (mặc định nghỉ Chủ nhật, được đổi ngày nghỉ, 4 ngày phép/tháng có lương). Riêng <b>Chủ nhật & ngày lễ</b> được đăng ký linh hoạt từng buổi (Sáng / Chiều / Tối) nếu muốn làm thêm.</div>`;
   document.getElementById('scheduleRegForm').innerHTML = banner + nextDates.map((date, i) => {
     const holiday = isHoliday(date);
     const holidayBadge = holiday ? `<span style="background:#fee2e2;color:#ef4444;border-radius:4px;padding:1px 6px;font-size:0.72rem;margin-left:6px">🎌 ${holiday} ×2</span>` : '';
     const otRate = holiday ? DB_CONFIG.OVERTIME_RATE * 2 : DB_CONFIG.OVERTIME_RATE;
     const dk = DAY_KEYS[i];
-    // mặc định + lựa chọn theo loại nhân viên
-    const defSel = isPT ? 'off' : (dk === 'sun' ? 'off' : 'fullday');
+    // Ngày đăng ký LINH HOẠT theo buổi (sáng/chiều/tối): PT mọi ngày; FT vào CN & ngày lễ.
+    // FT ngày thường (T2–T7) chỉ Làm cả ngày / Nghỉ.
+    const isFlexDay = isPT || dk === 'sun' || !!holiday;
+    const defSel = isFlexDay ? 'off' : 'fullday';
     const sel = v => defSel === v ? 'selected' : '';
-    const optionsHtml = isPT
+    const optionsHtml = isFlexDay
       ? `<option value="off" ${sel('off')}>🔴 Không làm</option>
          <option value="morning" ${sel('morning')}>☀️ Sáng (8:00–12:00 · 4h)</option>
          <option value="afternoon" ${sel('afternoon')}>🌤 Chiều (13:30–18:00 · 4,5h)</option>
          <option value="fullday" ${sel('fullday')}>🌞 Cả ngày (sáng + chiều)</option>`
       : `<option value="fullday" ${sel('fullday')}>🟦 Làm cả ngày (8:00–18:00)</option>
          <option value="off" ${sel('off')}>🔴 Nghỉ</option>`;
-    const otLabel = isPT ? `🌙 Đăng ký ca tối (19:30–22:30 · 3h)${holiday ? ' ×2' : ''}` : `🌙 Làm thêm ca tối${holiday ? ' (×2 lương)' : ''}`;
-    // FT: ca tối CHỈ cho đăng ký vào Chủ nhật / ngày lễ (không khuyến khích làm cả ngày + tối).
-    // PT: luôn cho đăng ký ca tối.
-    const showOT = isPT || dk === 'sun' || !!holiday;
+    const otLabel = `🌙 ${isPT ? 'Đăng ký' : 'Làm thêm'} ca tối (19:30–22:30 · 3h)${holiday ? ' ×2' : ''}`;
+    // Ca tối chỉ cho đăng ký ở ngày linh hoạt (PT mọi ngày; FT CN & lễ)
+    const showOT = isFlexDay;
     const otBlock = showOT ? `
       <div style="display:flex;align-items:center;gap:8px;margin-bottom:6px">
         <input type="checkbox" id="hasOT_${dk}" onchange="toggleEveningInputs('${dk}')"
@@ -1797,7 +1798,7 @@ function buildScheduleForm() {
     return `<div style="margin-bottom:12px;padding:10px;background:${holiday?'#fff5f5':'var(--bg)'};border-radius:10px;border:1px solid ${holiday?'#fecaca':'#eee'}">
       <div style="font-weight:700;font-size:0.88rem;margin-bottom:8px">${DAY_NAMES[i]} — ${date}${holidayBadge}</div>
 
-      <div style="font-size:0.78rem;color:var(--muted);margin-bottom:4px">${isPT ? 'Ca làm' : 'Ngày làm / nghỉ'}</div>
+      <div style="font-size:0.78rem;color:var(--muted);margin-bottom:4px">${isFlexDay ? 'Ca làm' : 'Ngày làm / nghỉ'}</div>
       <select id="sched_${dk}"
         style="width:100%;padding:8px;border-radius:8px;border:1px solid #ddd;font-size:0.85rem;margin-bottom:10px">
         ${optionsHtml}
