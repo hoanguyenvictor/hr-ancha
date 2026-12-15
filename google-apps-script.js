@@ -130,40 +130,24 @@ function checkDailyAttendance() {
     const leaveMorning   = empLeaves.some(r => r.shift === 'morning'   || r.shift === 'fullday');
     const leaveAfternoon = empLeaves.some(r => r.shift === 'afternoon' || r.shift === 'fullday');
 
-    // Kiểm tra từng ca
+    // CHỈ CẢNH BÁO để Boss theo dõi — KHÔNG tự trừ tiền (chuyên cần tính riêng ở computeSalary)
     if (needMorning && !leaveMorning) {
-      if (!morningRow) {
-        addAutoPenalty(emp.id, date, 'Không check-in ca sáng', 'Không check-in ca sáng');
-        violations.push(`❌ ${emp.name} — Không check-in ca sáng`);
-      } else if (!morningRow.checkoutTime) {
-        addAutoPenalty(emp.id, date, 'Không check-out ca sáng', 'Không check-out ca sáng');
-        violations.push(`⚠️ ${emp.name} — Không check-out ca sáng`);
-      }
+      if (!morningRow) violations.push(`❌ ${emp.name} — Không check-in ca sáng`);
+      else if (!morningRow.checkoutTime) violations.push(`⚠️ ${emp.name} — Không check-out ca sáng`);
     }
     if (needAfternoon && !leaveAfternoon) {
-      if (!afternoonRow) {
-        addAutoPenalty(emp.id, date, 'Không check-in ca chiều', 'Không check-in ca chiều');
-        violations.push(`❌ ${emp.name} — Không check-in ca chiều`);
-      } else if (!afternoonRow.checkoutTime) {
-        addAutoPenalty(emp.id, date, 'Không check-out ca chiều', 'Không check-out ca chiều');
-        violations.push(`⚠️ ${emp.name} — Không check-out ca chiều`);
-      }
+      if (!afternoonRow) violations.push(`❌ ${emp.name} — Không check-in ca chiều`);
+      else if (!afternoonRow.checkoutTime) violations.push(`⚠️ ${emp.name} — Không check-out ca chiều`);
     }
 
-    // Kiểm tra checklist — không gửi trong giờ quy định → tự trừ 50k
+    // Checklist — chỉ nhắc để Boss theo dõi, KHÔNG trừ tiền
     const submissions = sheetData(SHEETS.SUBMISSIONS).filter(r =>
       r.date === date && String(r.empId) === String(emp.id)
     );
     const morningSubmit   = submissions.find(r => r.shift === 'morning');
     const afternoonSubmit = submissions.find(r => r.shift === 'afternoon');
-    if (needMorning && !leaveMorning && !morningSubmit) {
-      addAutoPenalty(emp.id, date, 'Checklist không hoàn thành', 'Không gửi checklist sáng trước 10:00');
-      violations.push(`📋 ${emp.name} — Không gửi checklist sáng`);
-    }
-    if (needAfternoon && !leaveAfternoon && !afternoonSubmit) {
-      addAutoPenalty(emp.id, date, 'Checklist không hoàn thành', 'Không gửi checklist chiều trước 18:00');
-      violations.push(`📋 ${emp.name} — Không gửi checklist chiều`);
-    }
+    if (needMorning && !leaveMorning && !morningSubmit)   violations.push(`📋 ${emp.name} — Chưa gửi checklist sáng`);
+    if (needAfternoon && !leaveAfternoon && !afternoonSubmit) violations.push(`📋 ${emp.name} — Chưa gửi checklist chiều`);
   });
 
   // Ghi tổng kết vào sheet BossNotifications để hiển thị trong app
@@ -174,7 +158,7 @@ function checkDailyAttendance() {
     nSheet.appendRow(['date','type','message','read']);
   }
   const msg = violations.length > 0
-    ? `Tổng kết chấm công ${date}:\n${violations.join('\n')}\n💸 Mỗi vi phạm trừ 50.000đ thưởng chuyên cần`
+    ? `Tổng kết chấm công ${date}:\n${violations.join('\n')}\n⚠️ Đây chỉ là CẢNH BÁO để Boss theo dõi — hệ thống KHÔNG tự trừ tiền.`
     : `✅ Chấm công ${date} — Toàn bộ nhân viên hoàn thành đúng giờ!`;
   nSheet.appendRow([date, 'attendance', msg, 'false']);
 
@@ -2154,12 +2138,11 @@ function reviewSubmission(data) {
     }
   }
   if (!approved) {
-    const month = date.slice(0,7);
-    appendRow(SHEETS.DEDUCTIONS, { empId, month, date, reason: 'Checklist không hoàn thành', amount: 50000 });
+    // CHỈ CẢNH BÁO — không tự trừ tiền (checklist không gắn tiền trong cơ chế mới)
     const emps = sheetData(SHEETS.EMPLOYEES);
     const emp = emps.find(e => e.id === empId);
     const empName = emp ? emp.name : empId;
-    sendTelegram(`⚠️ <b>Checklist không đạt</b>\n👤 ${empName} bị trừ <b>50.000đ</b>\n📅 ${date}`);
+    sendTelegram(`📋 <b>Checklist chưa đạt</b>\n👤 ${empName}\n📅 ${date}\n(Chỉ nhắc nhở — không trừ tiền tự động)`);
   }
   return { ok: true };
 }
