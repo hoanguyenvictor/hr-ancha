@@ -900,11 +900,11 @@ async function showEmpDetail(empId) {
   // Reload dữ liệu mới nhất trước khi hiển thị
   await loadTodayReports();
   const r = todayReports[empId] || {};
-  const MORNING = ['m1','m2','m3','m4','m5'];
-  const AFTERNOON = ['a1','a2','a3','a4','a5'];
+  const MORNING = ['m1','m2','m3'];
+  const AFTERNOON = ['a1','a2','a3'];
   const TASK_NAMES = {
-    m1:'Dọn dẹp VP', m2:'Lau bàn ghế', m3:'Kiểm máy móc', m4:'Chuẩn bị dụng cụ', m5:'Check đơn hàng',
-    a1:'Dọn dẹp cuối ngày', a2:'Xếp hàng hoá', a3:'Thu dọn dụng cụ', a4:'Tắt thiết bị điện', a5:'Khoá cửa'
+    m1:'Dọn dẹp văn phòng', m2:'Lau bàn ghế', m3:'Dọn giá để đồ',
+    a1:'Dọn sạch nền nhà', a2:'Hàng hoàn lên hết kệ/giá', a3:'Gom rác gọn vào bao tải'
   };
   const initials = emp.name.split(' ').slice(-2).map(w=>w[0]).join('').toUpperCase();
   const isPT = (emp.empType === 'parttime');
@@ -952,13 +952,13 @@ async function showEmpDetail(empId) {
     ${ciRow('☀️ Ca sáng', r.morningCheckin, r.morningLate, r.morningLateMin, r.morningCheckout)}
     ${ciRow('🌤 Ca chiều', r.afternoonCheckin, r.afternoonLate, r.afternoonLateMin, r.afternoonCheckout)}
 
-    <div style="font-size:0.82rem;font-weight:700;color:var(--muted);margin:14px 0 8px;text-transform:uppercase">Checklist Sáng (${doneMorning}/5)</div>
+    <div style="font-size:0.82rem;font-weight:700;color:var(--muted);margin:14px 0 8px;text-transform:uppercase">Checklist Sáng (${doneMorning}/${MORNING.length})</div>
     ${MORNING.map(id => `<div style="display:flex;gap:8px;align-items:center;padding:5px 0;font-size:0.85rem;border-bottom:1px solid var(--border)">
       <span>${r.checklist?.[id] ? '✅' : '⬜'}</span>
       <span style="${r.checklist?.[id] ? '' : 'color:var(--muted)'}">${TASK_NAMES[id]}</span>
     </div>`).join('')}
 
-    <div style="font-size:0.82rem;font-weight:700;color:var(--muted);margin:14px 0 8px;text-transform:uppercase">Checklist Chiều (${doneAfternoon}/5)</div>
+    <div style="font-size:0.82rem;font-weight:700;color:var(--muted);margin:14px 0 8px;text-transform:uppercase">Checklist Chiều (${doneAfternoon}/${AFTERNOON.length})</div>
     ${AFTERNOON.map(id => `<div style="display:flex;gap:8px;align-items:center;padding:5px 0;font-size:0.85rem;border-bottom:1px solid var(--border)">
       <span>${r.checklist?.[id] ? '✅' : '⬜'}</span>
       <span style="${r.checklist?.[id] ? '' : 'color:var(--muted)'}">${TASK_NAMES[id]}</span>
