@@ -753,10 +753,16 @@ function getTodayData(data) {
   const evening   = checkins.find(r => r.shift === 'evening') || {};
   const sup = supplies[0] || null;
 
+  // Trạng thái ĐÃ GỬI checklist theo ca — lấy từ server (SUBMISSIONS) để không phụ thuộc localStorage
+  const subs = sheetData(SHEETS.SUBMISSIONS).filter(r => String(r.empId)===String(empId) && String(r.date)===String(date));
+  const morningSubmitted   = subs.some(r => r.shift === 'morning');
+  const afternoonSubmitted = subs.some(r => r.shift === 'afternoon');
+
   return {
     ok: true,
     data: {
       scheduledShift,
+      morningSubmitted, afternoonSubmitted,
       hasOT, eveningStart, eveningEnd,
       eveningCheckin:  evening.checkinTime  || null,
       eveningCheckout: evening.checkoutTime || null,

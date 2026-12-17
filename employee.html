@@ -713,13 +713,13 @@ async function loadTodayData() {
   try {
     const res = await apiCall('getTodayData', { empId: state.user.id, date: today() });
     if (res.ok && res.data) {
-      // Giữ lại submitted flags từ localStorage (server không lưu các field này)
+      // Trạng thái đã gửi checklist: ƯU TIÊN server (bền, không phụ thuộc máy), fallback localStorage
       const morningSubmitted = cached?.checklistMorningSubmitted;
       const afternoonSubmitted = cached?.checklistAfternoonSubmitted;
       const morningDoneCount = cached?.morningDoneCount;
       state.todayData = res.data;
-      if (morningSubmitted) state.todayData.checklistMorningSubmitted = morningSubmitted;
-      if (afternoonSubmitted) state.todayData.checklistAfternoonSubmitted = afternoonSubmitted;
+      if (res.data.morningSubmitted || morningSubmitted) state.todayData.checklistMorningSubmitted = today();
+      if (res.data.afternoonSubmitted || afternoonSubmitted) state.todayData.checklistAfternoonSubmitted = today();
       if (morningDoneCount != null) state.todayData.morningDoneCount = morningDoneCount;
       state.checklistState = res.data.checklist || {};
       localStorage.setItem(`todayData_${today()}`, JSON.stringify(state.todayData));
