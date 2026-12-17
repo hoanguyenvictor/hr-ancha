@@ -1066,8 +1066,16 @@ function addDeduction(data) {
 }
 
 // ─── SALARY HELPERS ───────────────────────────────────────────────
-const HOLIDAY_DATES = ['2026-02-15','2026-02-16','2026-02-17','2026-02-18','2026-02-19','2026-02-20','2026-04-27'];
-const HOLIDAY_MMDD  = ['01-01','04-30','05-01','09-02'];
+// Lễ âm lịch / nghỉ liền kề — ngày cụ thể từng năm (cập nhật khi nhà nước công bố)
+const HOLIDAY_DATES = [
+  // 2026
+  '2026-02-15','2026-02-16','2026-02-17','2026-02-18','2026-02-19','2026-02-20','2026-04-27',
+  // 2027 (Đinh Mùi): Tết 04–10/02, Giỗ Tổ 16/04, Quốc khánh nghỉ liền kề 03/09
+  '2027-02-04','2027-02-05','2027-02-06','2027-02-07','2027-02-08','2027-02-09','2027-02-10',
+  '2027-04-16','2027-09-03',
+];
+// Lễ dương lịch cố định — tự nhận mọi năm (gồm 2 ngày lễ mới: 27/7 Tổ quốc tri ân, 24/11 Văn hóa VN)
+const HOLIDAY_MMDD  = ['01-01','04-30','05-01','07-27','09-02','11-24'];
 function isHolidayDate(dateStr) {
   return HOLIDAY_MMDD.includes(String(dateStr).slice(5)) || HOLIDAY_DATES.includes(dateStr);
 }

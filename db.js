@@ -149,6 +149,33 @@ function logout() {
 }
 
 // ── DATE HELPERS ───────────────────────────────────────
+// ── NGÀY NGHỈ LỄ VIỆT NAM (dùng chung Boss + Nhân viên) ───────────
+// MM-DD = lễ dương lịch cố định (tự nhận mọi năm); YYYY-MM-DD = lễ âm lịch / nghỉ liền kề (điền từng năm)
+const VN_HOLIDAYS = {
+  '01-01': 'Tết Dương Lịch',
+  '04-30': 'Giải phóng miền Nam',
+  '05-01': 'Quốc tế Lao động',
+  '07-27': 'Ngày Tổ quốc tri ân',
+  '09-02': 'Quốc khánh',
+  '11-24': 'Ngày Văn hóa Việt Nam',
+  // 2026
+  '2026-02-15': 'Tết Nguyên Đán', '2026-02-16': 'Tết Nguyên Đán', '2026-02-17': 'Tết Nguyên Đán',
+  '2026-02-18': 'Tết Nguyên Đán', '2026-02-19': 'Tết Nguyên Đán', '2026-02-20': 'Tết Nguyên Đán',
+  '2026-04-27': 'Giỗ Tổ Hùng Vương',
+  // 2027 (Đinh Mùi — theo lịch nghỉ nhà nước)
+  '2027-02-04': 'Tết Nguyên Đán', '2027-02-05': 'Tết Nguyên Đán', '2027-02-06': 'Tết Nguyên Đán',
+  '2027-02-07': 'Tết Nguyên Đán', '2027-02-08': 'Tết Nguyên Đán', '2027-02-09': 'Tết Nguyên Đán',
+  '2027-02-10': 'Tết Nguyên Đán',
+  '2027-04-16': 'Giỗ Tổ Hùng Vương',
+  '2027-09-03': 'Quốc khánh (nghỉ liền kề)',
+};
+function isHoliday(dateStr) {
+  return VN_HOLIDAYS[dateStr] || VN_HOLIDAYS[String(dateStr).slice(5)] || null;
+}
+function getOTRate(dateStr) {
+  return isHoliday(dateStr) ? DB_CONFIG.OVERTIME_RATE * 2 : DB_CONFIG.OVERTIME_RATE;
+}
+
 function fmtDate(d) { return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`; }
 function today() { return fmtDate(new Date()); }
 function nowTime() { return new Date().toTimeString().slice(0, 5); }

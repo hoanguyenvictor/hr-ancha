@@ -1598,28 +1598,7 @@ function getWeekDates(offset = 0) {
 
 function weekKey(dates) { return dates[0]; }
 
-// Ngày lễ Việt Nam (cố định + Tết 2026)
-const VN_HOLIDAYS = {
-  '01-01': 'Tết Dương Lịch',
-  '04-30': 'Giải phóng miền Nam',
-  '05-01': 'Quốc tế Lao động',
-  '09-02': 'Quốc khánh',
-  // 2026 specific
-  '2026-02-15': 'Tết Nguyên Đán', '2026-02-16': 'Tết Nguyên Đán',
-  '2026-02-17': 'Tết Nguyên Đán', '2026-02-18': 'Tết Nguyên Đán',
-  '2026-02-19': 'Tết Nguyên Đán', '2026-02-20': 'Tết Nguyên Đán',
-  '2026-04-27': 'Giỗ Tổ Hùng Vương',
-};
-
-function isHoliday(dateStr) {
-  // dateStr = 'YYYY-MM-DD'
-  const mmdd = dateStr.slice(5); // MM-DD
-  return VN_HOLIDAYS[dateStr] || VN_HOLIDAYS[mmdd] || null;
-}
-
-function getOTRate(dateStr) {
-  return isHoliday(dateStr) ? DB_CONFIG.OVERTIME_RATE * 2 : DB_CONFIG.OVERTIME_RATE;
-}
+// Ngày lễ VN + isHoliday + getOTRate đã chuyển vào db.js (dùng chung Boss + Nhân viên)
 
 async function renderSchedule() {
   const dates = getWeekDates(0);
@@ -2148,7 +2127,7 @@ async function loadEmpNotifications() {
     return `<div style="border-left:4px solid ${ok?'var(--success)':'var(--danger)'};padding:12px 14px;border-radius:0 10px 10px 0;background:${ok?'#f0fdf4':'#fff1f2'};margin-bottom:10px">
       <div style="font-size:0.7rem;color:var(--muted);font-weight:700">📋 CHECKLIST</div>
       <div style="font-weight:700;color:${ok?'var(--success)':'var(--danger)'}">
-        ${ok ? '✅ Boss xác nhận đạt yêu cầu' : '❌ Không đạt — bị trừ 50.000đ'}
+        ${ok ? '✅ Boss xác nhận đạt yêu cầu' : '📋 Chưa đạt — Boss nhắc nhở (không trừ tiền)'}
       </div>
       <div style="font-size:0.82rem;color:var(--muted);margin-top:4px">📅 ${s.date} · ${s.doneTasks}/${s.totalTasks} việc</div>
     </div>`;

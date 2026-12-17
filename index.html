@@ -1418,7 +1418,10 @@ async function renderScheduleTab() {
 
   // Bảng lịch: cột = ngày, hàng = nhân viên
   const colHead = `<tr><th style="padding:6px 8px;text-align:left;font-size:0.78rem;color:var(--muted);min-width:80px">Nhân viên</th>
-    ${dates.map((d,i) => `<th style="padding:6px 4px;text-align:center;font-size:0.75rem;white-space:nowrap">${DAY_NAMES_SHORT[i]}<br><span style="color:var(--muted);font-weight:400">${d.slice(5)}</span></th>`).join('')}</tr>`;
+    ${dates.map((d,i) => {
+      const hol = typeof isHoliday === 'function' ? isHoliday(d) : null;
+      return `<th style="padding:6px 4px;text-align:center;font-size:0.75rem;white-space:nowrap;${hol?'background:#fff1f2':''}">${DAY_NAMES_SHORT[i]}<br><span style="color:var(--muted);font-weight:400">${d.slice(5)}</span>${hol?`<br><span style="color:#ef4444;font-size:0.6rem;font-weight:700" title="${hol} — lương ×2">🎌 Lễ</span>`:''}</th>`;
+    }).join('')}</tr>`;
 
   const rows = employees.map(emp => {
     const empSched = weeklySchedule[emp.id] || {};
