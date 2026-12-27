@@ -1161,8 +1161,30 @@ function calcPTPay(empId, month) {
   return { hours: Math.round(hours * 10) / 10, pay: Math.round(pay) };
 }
 
+// Ngày (yyyy-MM-dd) có phải Chủ nhật không — tính theo UTC để không lệch múi giờ
+function _isSundayStr(d) {
+  const p = String(d).slice(0, 10).split('-').map(Number);
+  return new Date(Date.UTC(p[0], p[1] - 1, p[2])).getUTCDay() === 0;
+}
+// FT: tuần của ngày Chủ nhật này đã LÀM ĐỦ T2–T7 chưa (không nghỉ ngày nào trong 6 ngày thường)?
+function _ftWeekFullWork(sched, sundayStr) {
+  const p = String(sundayStr).slice(0, 10).split('-').map(Number);
+  const baseMs = Date.UTC(p[0], p[1] - 1, p[2]);
+  for (let k = 6; k >= 1; k--) { // T2 (CN-6) → T7 (CN-1)
+    const t = new Date(baseMs - k * 86400000);
+    const ds = t.getUTCFullYear() + '-' + String(t.getUTCMonth() + 1).padStart(2, '0') + '-' + String(t.getUTCDate()).padStart(2, '0');
+    if (isHolidayDate(ds)) continue;                      // ngày lễ (nghỉ hưởng lương) không tính vào yêu cầu "phải làm"
+    const row = sched[ds];
+    if (!row) return false;                               // thiếu dữ liệu ngày thường → không coi là full
+    if ((row.shift || 'fullday') === 'off') return false; // có ngày nghỉ trong tuần → chưa full
+  }
+  return true;
+}
+
 // FT: lương làm thêm = GIỜ ĐĂNG KÝ (plannedHours) của các khối làm thêm (ca tối / CN / lễ)
 // — điều kiện: có CHECK-IN ca làm thêm (shift evening) ngày đó để xác nhận có làm. Lễ ×2.
+// — Chủ nhật THƯỜNG (không lễ): CHỈ tính ngoài giờ khi tuần đó đã làm đủ T2–T7 (không nghỉ ngày nào).
+//   Nếu Chủ nhật là ngày đổi nghỉ (chọn "Làm cả ngày", không đăng ký làm thêm) → không vào đây (plannedHours = 0).
 function calcFTOvertime(empId, month) {
   const sched = _monthSchedule(empId, month);
   const evCheckin = {};
@@ -1177,10 +1199,11 @@ function calcFTOvertime(empId, month) {
       const diff = toMin(row.eveningEnd) - toMin(row.eveningStart);
       if (diff > 0) h = Math.round(diff / 30) / 2; // làm tròn 0,5h
     }
-    if (h > 0 && evCheckin[d]) {
-      hours += h;
-      pay += h * PAY.RATE * (isHolidayDate(d) ? 2 : 1);
-    }
+    if (h <= 0 || !evCheckin[d]) return;
+    // Chủ nhật thường: chỉ tính ngoài giờ khi đã làm đủ T2–T7 trong tuần
+    if (_isSundayStr(d) && !isHolidayDate(d) && !_ftWeekFullWork(sched, d)) return;
+    hours += h;
+    pay += h * PAY.RATE * (isHolidayDate(d) ? 2 : 1);
   });
   return { hours: Math.round(hours * 10) / 10, pay: Math.round(pay) };
 }

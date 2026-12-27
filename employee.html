@@ -1726,13 +1726,14 @@ function buildScheduleForm() {
   const isPT = state.user && state.user.empType === 'parttime';
   const banner = isPT
     ? `<div style="background:#dcfce7;border:1px solid #86efac;border-radius:10px;padding:10px;margin-bottom:12px;font-size:0.8rem;color:#15803d">🟩 <b>Part-time</b> — đăng ký đúng các ca bạn sẽ làm (sáng 4h / chiều 4,5h / tối 3h). Lương = giờ công × 26.000đ. Làm đủ <b>180h/tháng</b> mới hưởng trọn thưởng doanh số.</div>`
-    : `<div style="background:#dbeafe;border:1px solid #93c5fd;border-radius:10px;padding:10px;margin-bottom:12px;font-size:0.8rem;color:#1d4ed8">🟦 <b>Full-time</b> — T2–T7 chọn <b>Làm cả ngày / Nghỉ</b> (được đổi ngày nghỉ, 4 ngày phép/tháng có lương). <b>Chủ nhật & ngày lễ</b> mở sẵn 3 ca <b>Sáng/Chiều/Tối</b> — chọn ca muốn làm thêm rồi <b>tự chỉnh từ giờ → đến giờ</b> (làm 1,5h hay 2h đều được). Muốn làm thêm <b>buổi tối ngày thường</b> thì tích "Đăng ký làm thêm". Lương tính đúng số giờ × 26.000đ (ngày lễ ×2). Nhớ check-in ca làm thêm để được tính lương.</div>`;
+    : `<div style="background:#dbeafe;border:1px solid #93c5fd;border-radius:10px;padding:10px;margin-bottom:12px;font-size:0.8rem;color:#1d4ed8;line-height:1.5">🟦 <b>Full-time</b> — mỗi tuần <b>nghỉ 1 ngày</b> (mặc định Chủ nhật), cả tháng <b>4 ngày nghỉ có lương</b>.<br>• <b>Đổi ngày nghỉ:</b> muốn làm Chủ nhật & nghỉ bù ngày khác → chọn Chủ nhật <b>"Làm cả ngày"</b> và chọn ngày kia <b>"Nghỉ"</b> (vẫn lương thường, không tính thêm giờ).<br>• <b>Làm thêm giờ:</b> chỉ tích <b>"Làm thêm"</b> khi làm <b>ngoài giờ</b> (buổi tối, hoặc Chủ nhật khi đã làm đủ T2–T7) → tính 26.000đ/giờ, ngày lễ ×2. Nhớ check-in để được tính.<br>• Cuối tháng nghỉ quá 4 ngày mới bị trừ.</div>`;
   document.getElementById('scheduleRegForm').innerHTML = banner + nextDates.map((date, i) => {
     const holiday = isHoliday(date);
     const holidayBadge = holiday ? `<span style="background:#fee2e2;color:#ef4444;border-radius:4px;padding:1px 6px;font-size:0.72rem;margin-left:6px">🎌 ${holiday} ×2</span>` : '';
     const otRate = holiday ? DB_CONFIG.OVERTIME_RATE * 2 : DB_CONFIG.OVERTIME_RATE;
     const dk = DAY_KEYS[i];
-    const isRestDayFT = !isPT && (dk === 'sun' || !!holiday); // FT: CN / lễ → nghỉ chính, mở 3 ca để đăng ký làm thêm
+    const isSunFT = !isPT && dk === 'sun' && !holiday; // FT Chủ nhật thường → nghỉ mặc định, đổi được
+    const isHolFT = !isPT && !!holiday;                // FT ngày lễ → nghỉ hưởng lương, làm thì ×2
 
     // ── Khối chọn ca chính ──
     let shiftSelectBlock = '';
@@ -1745,56 +1746,48 @@ function buildScheduleForm() {
           <option value="afternoon">🌤 Chiều (13:30–18:00 · 4,5h)</option>
           <option value="fullday">🌞 Cả ngày (sáng + chiều)</option>
         </select>`;
-    } else if (!isRestDayFT) {
+    } else if (isHolFT) {
+      // FT ngày lễ: nghỉ vẫn hưởng lương; muốn đi làm thì đăng ký giờ bên dưới (×2)
+      shiftSelectBlock = `
+        <input type="hidden" id="sched_${dk}" value="off">
+        <div style="font-size:0.78rem;color:var(--muted);margin-bottom:8px">🎌 Ngày lễ — <b>nghỉ vẫn hưởng lương</b>. Muốn đi làm thì đăng ký giờ bên dưới (lương ×2).</div>`;
+    } else if (isSunFT) {
+      // FT Chủ nhật: mặc định NGHỈ; chọn "Làm cả ngày" khi đổi ngày nghỉ sang ngày khác (lương thường, không ngoài giờ)
+      shiftSelectBlock = `
+        <div style="font-size:0.78rem;color:var(--muted);margin-bottom:4px">Chủ nhật — ngày nghỉ mặc định</div>
+        <select id="sched_${dk}" style="width:100%;padding:8px;border-radius:8px;border:1px solid #ddd;font-size:0.85rem;margin-bottom:10px">
+          <option value="off" selected>🔴 Nghỉ (mặc định)</option>
+          <option value="fullday">🟦 Làm cả ngày — đổi ngày nghỉ sang ngày khác (lương thường)</option>
+        </select>`;
+    } else {
+      // FT ngày thường T2–T7
       shiftSelectBlock = `
         <div style="font-size:0.78rem;color:var(--muted);margin-bottom:4px">Ngày làm / nghỉ</div>
         <select id="sched_${dk}" style="width:100%;padding:8px;border-radius:8px;border:1px solid #ddd;font-size:0.85rem;margin-bottom:10px">
           <option value="fullday" selected>🟦 Làm cả ngày (8:00–18:00)</option>
-          <option value="off">🔴 Nghỉ</option>
+          <option value="off">🔴 Nghỉ (dùng ngày nghỉ trong tuần)</option>
         </select>`;
     }
 
-    // ── Khối đăng ký làm thêm ──
-    let otBlock;
-    if (isRestDayFT) {
-      // FT Chủ nhật / lễ: mở 3 ca Sáng/Chiều/Tối để đăng ký làm thêm, tự chỉnh giờ
-      otBlock = `
-        <div style="font-size:0.78rem;color:var(--muted);margin-bottom:4px">
-          ${holiday ? '🎌 Ngày lễ' : 'Chủ nhật'} — chọn ca muốn làm thêm (tự chỉnh giờ${holiday ? ', lương ×2' : ''})
-        </div>
-        <select id="otPreset_${dk}" onchange="ftRestSelect('${dk}')" style="width:100%;padding:8px;border-radius:8px;border:1px solid #ddd;font-size:0.85rem;margin-bottom:10px">
-          <option value="off" selected>🔴 Nghỉ</option>
-          <option value="morning">☀️ Sáng (8:00–12:00)</option>
-          <option value="afternoon">🌤 Chiều (13:30–18:00)</option>
-          <option value="evening">🌙 Tối (19:30–22:30)</option>
-        </select>
-        <input type="checkbox" id="hasOT_${dk}" style="display:none">
-        <div id="eveningInputs_${dk}" style="display:none;padding:8px;background:white;border-radius:8px;border:1px solid #ddd">
-          <div style="display:flex;gap:8px;margin-bottom:6px">
-            <div style="flex:1"><label style="font-size:0.78rem;color:var(--muted)">Từ giờ</label>
-              <input type="time" id="eStart_${dk}" value="19:30" min="00:00" max="23:59"
-                style="width:100%;padding:6px;border-radius:6px;border:1px solid #ddd"
-                oninput="calcOTHours('${dk}')"></div>
-            <div style="flex:1"><label style="font-size:0.78rem;color:var(--muted)">Đến giờ</label>
-              <input type="time" id="eEnd_${dk}" value="21:00" min="00:00" max="23:59"
-                style="width:100%;padding:6px;border-radius:6px;border:1px solid #ddd"
-                oninput="calcOTHours('${dk}')"></div>
-          </div>
-          <div style="display:flex;align-items:center;gap:8px;padding:8px 10px;background:#f8fafc;border-radius:8px;margin-bottom:6px">
-            <span style="font-size:0.78rem;color:var(--muted)">Số giờ tự động:</span>
-            <span id="eHours_${dk}" style="font-weight:700;color:var(--primary);font-size:0.95rem">—</span>
-          </div>
-          <div style="font-size:0.78rem;${holiday?'color:#ef4444;font-weight:600':'color:var(--muted)'}">
-            ${holiday?'🎌 Ngày lễ — ':''} Lương làm thêm: ${formatVND(otRate)}/giờ · nhớ check-in ca này để được tính
-          </div>
-        </div>`;
+    // ── Khối đăng ký làm thêm giờ (ngoài ca) — cho mọi ngày ──
+    let otLabel, otStart, otEnd, otHrs;
+    if (isPT) {
+      otLabel = `🌙 Đăng ký ca tối (19:30–22:30 · 3h)${holiday ? ' ×2' : ''}`;
+      otStart = '19:30'; otEnd = '22:30'; otHrs = '3';
+    } else if (isHolFT) {
+      otLabel = `➕ Đăng ký đi làm ngày lễ — chọn giờ (×2 lương)`;
+      otStart = '08:00'; otEnd = '12:00'; otHrs = '4';
+    } else if (isSunFT) {
+      otLabel = `➕ Làm thêm buổi Chủ nhật — chọn giờ`;
+      otStart = '08:00'; otEnd = '12:00'; otHrs = '4';
     } else {
-      // PT: ca tối 3h · FT ngày thường: chọn giờ tự do — qua ô tích "Đăng ký làm thêm"
-      const otLabel = isPT
-        ? `🌙 Đăng ký ca tối (19:30–22:30 · 3h)${holiday ? ' ×2' : ''}`
-        : `➕ Đăng ký làm thêm — chọn giờ${holiday ? ' (×2 lương)' : ''}`;
-      const otStart = '19:30', otEnd = isPT ? '22:30' : '21:00', otHrs = isPT ? '3' : '1.5';
-      otBlock = `
+      otLabel = `➕ Làm thêm giờ (vd buổi tối) — chọn giờ`;
+      otStart = '19:30'; otEnd = '21:00'; otHrs = '1.5';
+    }
+    const otNote = isSunFT
+      ? `Chỉ tính ngoài giờ khi tuần này bạn đã làm đủ T2–T7 (không nghỉ ngày nào). Nếu đây là ngày đổi nghỉ thì chọn "Làm cả ngày" ở trên.`
+      : (isHolFT ? 'Ngày lễ đi làm hưởng ×2 lương.' : '');
+    const otBlock = `
         <div style="display:flex;align-items:center;gap:8px;margin-bottom:6px">
           <input type="checkbox" id="hasOT_${dk}" onchange="toggleEveningInputs('${dk}')"
             style="width:16px;height:16px;cursor:pointer">
@@ -1818,10 +1811,10 @@ function buildScheduleForm() {
             <span id="eHours_${dk}" style="font-weight:700;color:var(--primary);font-size:0.95rem">${otHrs} tiếng</span>
           </div>
           <div style="font-size:0.78rem;${holiday?'color:#ef4444;font-weight:600':'color:var(--muted)'}">
-            ${holiday?'🎌 Ngày lễ — ':''} Lương làm thêm: ${formatVND(otRate)}/giờ
+            ${holiday?'🎌 Ngày lễ — ':''} Lương làm thêm: ${formatVND(otRate)}/giờ · nhớ check-in để được tính
           </div>
+          ${otNote ? `<div style="font-size:0.74rem;color:var(--muted);margin-top:6px;line-height:1.4">💡 ${otNote}</div>` : ''}
         </div>`;
-    }
     return `<div style="margin-bottom:12px;padding:10px;background:${holiday?'#fff5f5':'var(--bg)'};border-radius:10px;border:1px solid ${holiday?'#fecaca':'#eee'}">
       <div style="font-weight:700;font-size:0.88rem;margin-bottom:8px">${DAY_NAMES[i]} — ${date}${holidayBadge}</div>
       ${shiftSelectBlock}
@@ -1846,24 +1839,6 @@ function toggleEveningInputs(dayKey) {
   const checked = document.getElementById(`hasOT_${dayKey}`).checked;
   document.getElementById(`eveningInputs_${dayKey}`).style.display = checked ? 'block' : 'none';
   if (checked) calcOTHours(dayKey);
-}
-
-// FT Chủ nhật / lễ: chọn ca (Sáng/Chiều/Tối) → preset giờ + mở ô chỉnh giờ; chọn Nghỉ → ẩn
-function ftRestSelect(dayKey) {
-  const sel = document.getElementById(`otPreset_${dayKey}`);
-  const cb  = document.getElementById(`hasOT_${dayKey}`);
-  const box = document.getElementById(`eveningInputs_${dayKey}`);
-  const s   = document.getElementById(`eStart_${dayKey}`);
-  const e   = document.getElementById(`eEnd_${dayKey}`);
-  if (!sel) return;
-  const presets = { morning: ['08:00','12:00'], afternoon: ['13:30','18:00'], evening: ['19:30','22:30'] };
-  const p = presets[sel.value];
-  if (!p) { if (cb) cb.checked = false; if (box) box.style.display = 'none'; return; }
-  if (cb) cb.checked = true;
-  if (s) s.value = p[0];
-  if (e) e.value = p[1];
-  if (box) box.style.display = 'block';
-  calcOTHours(dayKey);
 }
 
 function calcOTHours(dayKey) {
