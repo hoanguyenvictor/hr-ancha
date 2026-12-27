@@ -1161,15 +1161,25 @@ function calcPTPay(empId, month) {
   return { hours: Math.round(hours * 10) / 10, pay: Math.round(pay) };
 }
 
-// FT: giờ làm thêm = ca tối + ngày CN + ngày lễ (lễ ×2), từ check-in thực
+// FT: lương làm thêm = GIỜ ĐĂNG KÝ (plannedHours) của các khối làm thêm (ca tối / CN / lễ)
+// — điều kiện: có CHECK-IN ca làm thêm (shift evening) ngày đó để xác nhận có làm. Lễ ×2.
 function calcFTOvertime(empId, month) {
+  const sched = _monthSchedule(empId, month);
+  const evCheckin = {};
+  _monthCheckins(empId, month).forEach(r => { if ((r.shift || '') === 'evening') evCheckin[String(r.date).slice(0, 10)] = true; });
   let hours = 0, pay = 0;
-  _monthCheckins(empId, month).forEach(r => {
-    const isSun = _dow(r.date) === 0, isHol = isHolidayDate(r.date), isEve = r.shift === 'evening';
-    if (isSun || isHol || isEve) {
-      const h = _shiftH(r.shift);
+  Object.keys(sched).forEach(d => {
+    const row = sched[d];
+    // Giờ đăng ký làm thêm: ưu tiên plannedHours; nếu thiếu thì tính từ eveningStart–eveningEnd
+    let h = Number(row.plannedHours) || 0;
+    if (!h && row.eveningStart && row.eveningEnd) {
+      const toMin = v => { const t = fmtTime(v); const p = String(t).split(':'); return (+p[0]) * 60 + (+p[1] || 0); };
+      const diff = toMin(row.eveningEnd) - toMin(row.eveningStart);
+      if (diff > 0) h = Math.round(diff / 30) / 2; // làm tròn 0,5h
+    }
+    if (h > 0 && evCheckin[d]) {
       hours += h;
-      pay += h * PAY.RATE * (isHol ? 2 : 1);
+      pay += h * PAY.RATE * (isHolidayDate(d) ? 2 : 1);
     }
   });
   return { hours: Math.round(hours * 10) / 10, pay: Math.round(pay) };
